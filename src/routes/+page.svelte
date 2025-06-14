@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { writeText } from '@tauri-apps/plugin-clipboard-manager';
+  import { open } from '@tauri-apps/plugin-shell';
   import AceEditor from '$lib/components/AceEditor.svelte';
   import Toolbar from '$lib/components/Toolbar.svelte';
   import Snackbar from '$lib/components/Snackbar.svelte';
@@ -16,6 +17,7 @@
     saveCurrentFile, 
     createNewFile 
   } from '$lib/utils/fileUtils';
+  import { createMementoNote } from '$lib/utils/mementoUtils';
   
   let aceEditor: AceEditor;
   let content = $state('');
@@ -91,7 +93,7 @@
         const fileName = await createNewFile(content);
         const shortFileName = fileName.substring(0, 8) + '...';
         showSnackbar(
-          `編集中のファイルは ~/.textpad/${shortFileName}.md に保存しました`,
+          `編集中のファイルは ~/.textpad/histories/${shortFileName}.md に保存しました`,
           '開く',
           () => {
             // TODO: ファイルを開く処理
@@ -132,6 +134,54 @@
     }
   }
   
+  // memento を標準ブラウザで開く
+  async function handleOpenMemento(noteId: number) {
+    try {
+      const mementoUrl = `https://memento.ytyng.com/?n=${noteId}&g=47`;
+      await open(mementoUrl);
+      console.log('memento を開きました:', mementoUrl);
+    } catch (error) {
+      console.error('memento URL を開くのに失敗しました:', error);
+      showSnackbar('ブラウザで memento を開くのに失敗しました');
+    }
+  }
+  
+  // memento に保存
+  async function handleSaveToMemento() {
+    try {
+      if (!content.trim()) {
+        showSnackbar('保存する内容がありません');
+        return;
+      }
+      
+      // タイトルを生成（最初の行か、日時を使用）
+      const lines = content.trim().split('\n');
+      const firstLine = lines[0]?.trim() || '';
+      let title = firstLine;
+      
+      // 最初の行が空か、長すぎる場合は日時を使用
+      if (!title || title.length > 100) {
+        const now = new Date();
+        title = `TextPad ${now.toLocaleDateString('ja-JP')} ${now.toLocaleTimeString('ja-JP')}`;
+      }
+      
+      const result = await createMementoNote(title, content);
+      
+      if (result.success && result.data) {
+        showSnackbar(
+          'memento に保存しました',
+          '開く',
+          () => handleOpenMemento(result.data!.id)
+        );
+      } else {
+        showSnackbar(result.error || 'memento への保存に失敗しました');
+      }
+    } catch (error) {
+      console.error('memento save error:', error);
+      showSnackbar('memento への保存中にエラーが発生しました');
+    }
+  }
+  
   // ファイル選択時の処理
   function handleFileSelected(event: CustomEvent<{ fileName: string; content: string }>) {
     const { fileName, content: fileContent } = event.detail;
@@ -152,6 +202,7 @@
     on:newFile={handleNewFile}
     on:openFileList={handleOpenFileList}
     on:copyToClipboard={handleCopyToClipboard}
+    on:saveToMemento={handleSaveToMemento}
   />
   
   <!-- エディター -->

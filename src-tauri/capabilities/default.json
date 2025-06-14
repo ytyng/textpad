@@ -8,12 +8,16 @@
     "opener:default",
     "clipboard-manager:default",
     "clipboard-manager:allow-write-text",
+    "shell:default",
+    "shell:allow-open",
+    "http:default",
     "fs:default",
     "fs:allow-read-text-file",
     "fs:allow-write-text-file",
     "fs:allow-create",
     "fs:allow-mkdir",
     "fs:allow-read-dir",
+    "fs:allow-exists",
     {
       "identifier": "fs:allow-read-text-file",
       "allow": [{ "path": "$HOME/.textpad/**" }]
@@ -32,6 +36,10 @@
     },
     {
       "identifier": "fs:allow-read-dir",
+      "allow": [{ "path": "$HOME/.textpad/**" }]
+    },
+    {
+      "identifier": "fs:allow-exists",
       "allow": [{ "path": "$HOME/.textpad/**" }]
     },
     "dialog:default"

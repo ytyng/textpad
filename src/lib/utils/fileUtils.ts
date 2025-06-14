@@ -3,6 +3,7 @@ import { homeDir } from '@tauri-apps/api/path';
 import { uuidv7 } from 'uuidv7';
 
 export const TEXTPAD_DIR = '.textpad';
+export const HISTORIES_DIR = '.textpad/histories';
 export const CURRENT_FILE = 'current.md';
 
 // ホームディレクトリ内の .textpad ディレクトリのパスを取得
@@ -17,6 +18,15 @@ export async function ensureTextpadDir(): Promise<void> {
     await mkdir(TEXTPAD_DIR, { baseDir: BaseDirectory.Home, recursive: true });
   } catch (error) {
     console.error('Failed to create textpad directory:', error);
+  }
+}
+
+// .textpad/histories ディレクトリを作成（存在しない場合）
+export async function ensureHistoriesDir(): Promise<void> {
+  try {
+    await mkdir(HISTORIES_DIR, { baseDir: BaseDirectory.Home, recursive: true });
+  } catch (error) {
+    console.error('Failed to create histories directory:', error);
   }
 }
 
@@ -47,9 +57,9 @@ export async function saveCurrentFile(content: string): Promise<void> {
 export async function createNewFile(content: string): Promise<string> {
   try {
     console.log('新規ファイル作成を開始:', content);
-    await ensureTextpadDir();
+    await ensureHistoriesDir();
     const fileName = `${uuidv7()}.md`;
-    const filePath = `${TEXTPAD_DIR}/${fileName}`;
+    const filePath = `${HISTORIES_DIR}/${fileName}`;
     console.log('ファイルパス:', filePath);
     await writeTextFile(filePath, content, { baseDir: BaseDirectory.Home });
     console.log('新規ファイル作成成功:', fileName);
@@ -63,7 +73,7 @@ export async function createNewFile(content: string): Promise<string> {
 // 特定のファイルを読み込み
 export async function loadFile(fileName: string): Promise<string> {
   try {
-    const content = await readTextFile(`${TEXTPAD_DIR}/${fileName}`, { baseDir: BaseDirectory.Home });
+    const content = await readTextFile(`${HISTORIES_DIR}/${fileName}`, { baseDir: BaseDirectory.Home });
     return content;
   } catch (error) {
     console.error('Failed to load file:', error);
@@ -71,21 +81,16 @@ export async function loadFile(fileName: string): Promise<string> {
   }
 }
 
-// .textpad ディレクトリ内のファイル一覧を取得
+// .textpad/histories ディレクトリ内のファイル一覧を取得
 export async function getFileList(): Promise<string[]> {
   try {
     const { readDir } = await import('@tauri-apps/plugin-fs');
-    const entries = await readDir(TEXTPAD_DIR, { baseDir: BaseDirectory.Home });
+    const entries = await readDir(HISTORIES_DIR, { baseDir: BaseDirectory.Home });
     
     return entries
       .filter(entry => entry.isFile && entry.name.endsWith('.md'))
       .map(entry => entry.name)
-      .sort((a, b) => {
-        // current.md を最初に、その他は名前順
-        if (a === CURRENT_FILE) return -1;
-        if (b === CURRENT_FILE) return 1;
-        return a.localeCompare(b);
-      });
+      .sort((a, b) => a.localeCompare(b));
   } catch (error) {
     console.error('Failed to get file list:', error);
     return [];
