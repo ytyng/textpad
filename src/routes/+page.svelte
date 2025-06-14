@@ -122,11 +122,13 @@
   // クリップボードにコピー
   async function handleCopyToClipboard() {
     try {
+      console.log('クリップボードコピーを開始:', content);
       await writeText(content);
+      console.log('クリップボードコピー成功');
       showSnackbar('クリップボードにコピーしました');
     } catch (error) {
-      showSnackbar('クリップボードへのコピーに失敗しました');
-      console.error(error);
+      console.error('クリップボードコピーエラー:', error);
+      showSnackbar(`クリップボードへのコピーに失敗しました: ${error.message || error}`);
     }
   }
   

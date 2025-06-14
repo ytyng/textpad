@@ -3,7 +3,7 @@
   
   export let message: string = '';
   export let show: boolean = false;
-  export let duration: number = 3000; // 3秒後に自動で消える
+  export let duration: number = 10000; // 10秒後に自動で消える
   export let actionText: string = '';
   export let actionHandler: (() => void) | null = null;
   

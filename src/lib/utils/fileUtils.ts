@@ -1,4 +1,4 @@
-import { readTextFile, writeTextFile, mkdir } from '@tauri-apps/plugin-fs';
+import { readTextFile, writeTextFile, mkdir, BaseDirectory } from '@tauri-apps/plugin-fs';
 import { homeDir } from '@tauri-apps/api/path';
 import { uuidv7 } from 'uuidv7';
 
@@ -8,14 +8,13 @@ export const CURRENT_FILE = 'current.md';
 // ホームディレクトリ内の .textpad ディレクトリのパスを取得
 export async function getTextpadDir(): Promise<string> {
   const home = await homeDir();
-  return `${home}${TEXTPAD_DIR}`;
+  return `${home}/${TEXTPAD_DIR}`;
 }
 
 // .textpad ディレクトリを作成（存在しない場合）
 export async function ensureTextpadDir(): Promise<void> {
   try {
-    const home = await homeDir();
-    await mkdir(`${home}${TEXTPAD_DIR}`, { recursive: true });
+    await mkdir(TEXTPAD_DIR, { baseDir: BaseDirectory.Home, recursive: true });
   } catch (error) {
     console.error('Failed to create textpad directory:', error);
   }
@@ -25,9 +24,7 @@ export async function ensureTextpadDir(): Promise<void> {
 export async function loadCurrentFile(): Promise<string> {
   try {
     await ensureTextpadDir();
-    const home = await homeDir();
-    const filePath = `${home}${TEXTPAD_DIR}/${CURRENT_FILE}`;
-    const content = await readTextFile(filePath);
+    const content = await readTextFile(`${TEXTPAD_DIR}/${CURRENT_FILE}`, { baseDir: BaseDirectory.Home });
     return content;
   } catch (error) {
     console.log('Current file not found, starting with empty content');
@@ -39,9 +36,7 @@ export async function loadCurrentFile(): Promise<string> {
 export async function saveCurrentFile(content: string): Promise<void> {
   try {
     await ensureTextpadDir();
-    const home = await homeDir();
-    const filePath = `${home}${TEXTPAD_DIR}/${CURRENT_FILE}`;
-    await writeTextFile(filePath, content);
+    await writeTextFile(`${TEXTPAD_DIR}/${CURRENT_FILE}`, content, { baseDir: BaseDirectory.Home });
   } catch (error) {
     console.error('Failed to save current file:', error);
     throw error;
@@ -51,14 +46,16 @@ export async function saveCurrentFile(content: string): Promise<void> {
 // 新しいファイルを作成（現在の内容を UUID7 ファイル名で保存）
 export async function createNewFile(content: string): Promise<string> {
   try {
+    console.log('新規ファイル作成を開始:', content);
     await ensureTextpadDir();
-    const home = await homeDir();
     const fileName = `${uuidv7()}.md`;
-    const filePath = `${home}${TEXTPAD_DIR}/${fileName}`;
-    await writeTextFile(filePath, content);
+    const filePath = `${TEXTPAD_DIR}/${fileName}`;
+    console.log('ファイルパス:', filePath);
+    await writeTextFile(filePath, content, { baseDir: BaseDirectory.Home });
+    console.log('新規ファイル作成成功:', fileName);
     return fileName;
   } catch (error) {
-    console.error('Failed to create new file:', error);
+    console.error('新規ファイル作成エラー:', error);
     throw error;
   }
 }
@@ -66,9 +63,7 @@ export async function createNewFile(content: string): Promise<string> {
 // 特定のファイルを読み込み
 export async function loadFile(fileName: string): Promise<string> {
   try {
-    const home = await homeDir();
-    const filePath = `${home}${TEXTPAD_DIR}/${fileName}`;
-    const content = await readTextFile(filePath);
+    const content = await readTextFile(`${TEXTPAD_DIR}/${fileName}`, { baseDir: BaseDirectory.Home });
     return content;
   } catch (error) {
     console.error('Failed to load file:', error);
@@ -80,9 +75,7 @@ export async function loadFile(fileName: string): Promise<string> {
 export async function getFileList(): Promise<string[]> {
   try {
     const { readDir } = await import('@tauri-apps/plugin-fs');
-    const home = await homeDir();
-    const dirPath = `${home}${TEXTPAD_DIR}`;
-    const entries = await readDir(dirPath);
+    const entries = await readDir(TEXTPAD_DIR, { baseDir: BaseDirectory.Home });
     
     return entries
       .filter(entry => entry.isFile && entry.name.endsWith('.md'))

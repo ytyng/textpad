@@ -6,6 +6,34 @@
   "permissions": [
     "core:default",
     "opener:default",
-    "clipboard-manager:default"
+    "clipboard-manager:default",
+    "clipboard-manager:allow-write-text",
+    "fs:default",
+    "fs:allow-read-text-file",
+    "fs:allow-write-text-file",
+    "fs:allow-create",
+    "fs:allow-mkdir",
+    "fs:allow-read-dir",
+    {
+      "identifier": "fs:allow-read-text-file",
+      "allow": [{ "path": "$HOME/.textpad/**" }]
+    },
+    {
+      "identifier": "fs:allow-write-text-file", 
+      "allow": [{ "path": "$HOME/.textpad/**" }]
+    },
+    {
+      "identifier": "fs:allow-create",
+      "allow": [{ "path": "$HOME/.textpad/**" }]
+    },
+    {
+      "identifier": "fs:allow-mkdir",
+      "allow": [{ "path": "$HOME/.textpad/**" }, { "path": "$HOME/.textpad" }]
+    },
+    {
+      "identifier": "fs:allow-read-dir",
+      "allow": [{ "path": "$HOME/.textpad/**" }]
+    },
+    "dialog:default"
   ]
 }

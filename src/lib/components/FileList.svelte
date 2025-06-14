@@ -91,7 +91,7 @@
 <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
 {#if show}
   <div
-    class="file-list-backdrop"
+    class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
     on:click={handleBackdropClick}
     on:keydown={handleKeydown}
     role="dialog"
@@ -99,48 +99,48 @@
     aria-labelledby="file-list-title"
     tabindex="-1"
   >
-    <div class="file-list-dialog">
-      <div class="file-list-header">
-        <h2 id="file-list-title">
+    <div class="bg-white dark:bg-neutral-800 rounded-xl shadow-2xl max-w-lg max-h-[80vh] w-[90vw] flex flex-col">
+      <div class="flex items-center justify-between p-4 border-b border-neutral-200 dark:border-neutral-600">
+        <h2 id="file-list-title" class="text-lg font-semibold text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
           <i class="bi bi-list-ul"></i>
           ファイル一覧
         </h2>
         <button
-          class="file-list-close-button"
+          class="p-1 rounded hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 transition-colors"
           on:click={() => { show = false; dispatch('close'); }}
           aria-label="閉じる"
         >
-          <i class="bi bi-x"></i>
+          <i class="bi bi-x text-lg"></i>
         </button>
       </div>
       
-      <div class="file-list-content">
+      <div class="flex-1 overflow-y-auto min-h-[200px]">
         {#if loading}
-          <div class="file-list-loading">
-            <i class="bi bi-arrow-clockwise spin"></i>
+          <div class="flex items-center justify-center p-10 gap-2 text-neutral-500 dark:text-neutral-400">
+            <i class="bi bi-arrow-clockwise animate-spin"></i>
             読み込み中...
           </div>
         {:else if error}
-          <div class="file-list-error">
+          <div class="flex items-center justify-center p-10 gap-2 text-red-500 dark:text-red-400">
             <i class="bi bi-exclamation-triangle"></i>
             {error}
           </div>
         {:else if files.length === 0}
-          <div class="file-list-empty">
+          <div class="flex items-center justify-center p-10 gap-2 text-neutral-500 dark:text-neutral-400">
             <i class="bi bi-file-earmark"></i>
             ファイルがありません
           </div>
         {:else}
-          <div class="file-list-items">
+          <div class="py-2">
             {#each files as fileName}
               <button
-                class="file-list-item"
+                class="w-full flex items-center justify-between px-5 py-3 text-left hover:bg-neutral-50 dark:hover:bg-neutral-700 active:bg-neutral-100 dark:active:bg-neutral-600 text-neutral-900 dark:text-neutral-100 transition-colors"
                 on:click={() => selectFile(fileName)}
               >
-                <span class="file-list-item-name">
+                <span class="flex-1 text-sm font-medium">
                   {formatFileName(fileName)}
                 </span>
-                <i class="bi bi-chevron-right"></i>
+                <i class="bi bi-chevron-right text-xs text-neutral-400 dark:text-neutral-500"></i>
               </button>
             {/each}
           </div>
@@ -151,181 +151,12 @@
 {/if}
 
 <style>
-  .file-list-backdrop {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background-color: rgba(0, 0, 0, 0.5);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1001;
-  }
-  
-  .file-list-dialog {
-    background: white;
-    border-radius: 12px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    max-width: 500px;
-    max-height: 80vh;
-    width: 90vw;
-    display: flex;
-    flex-direction: column;
-  }
-  
-  .file-list-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 16px 20px;
-    border-bottom: 1px solid #e9ecef;
-  }
-  
-  .file-list-header h2 {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 600;
-    color: #343a40;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  
-  .file-list-close-button {
-    background: none;
-    border: none;
-    cursor: pointer;
-    padding: 4px;
-    border-radius: 4px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    color: #6c757d;
-  }
-  
-  .file-list-close-button:hover {
-    background-color: #f8f9fa;
-    color: #343a40;
-  }
-  
-  .file-list-content {
-    flex: 1;
-    overflow-y: auto;
-    min-height: 200px;
-  }
-  
-  .file-list-loading,
-  .file-list-error,
-  .file-list-empty {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 40px 20px;
-    gap: 8px;
-    color: #6c757d;
-    font-size: 14px;
-  }
-  
-  .file-list-error {
-    color: #dc3545;
-  }
-  
-  .spin {
-    animation: spin 1s linear infinite;
-  }
-  
   @keyframes spin {
     from { transform: rotate(0deg); }
     to { transform: rotate(360deg); }
   }
   
-  .file-list-items {
-    padding: 8px 0;
-  }
-  
-  .file-list-item {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 20px;
-    background: none;
-    border: none;
-    cursor: pointer;
-    text-align: left;
-    transition: background-color 0.2s ease;
-    color: #343a40;
-  }
-  
-  .file-list-item:hover {
-    background-color: #f8f9fa;
-  }
-  
-  .file-list-item:active {
-    background-color: #e9ecef;
-  }
-  
-  .file-list-item-name {
-    flex: 1;
-    font-size: 14px;
-    font-weight: 500;
-  }
-  
-  .file-list-item i {
-    color: #6c757d;
-    font-size: 12px;
-  }
-  
-  /* ダークモード対応 */
-  @media (prefers-color-scheme: dark) {
-    .file-list-dialog {
-      background: #2d3748;
-    }
-    
-    .file-list-header {
-      border-bottom-color: #4a5568;
-    }
-    
-    .file-list-header h2 {
-      color: #e2e8f0;
-    }
-    
-    .file-list-close-button {
-      color: #a0aec0;
-    }
-    
-    .file-list-close-button:hover {
-      background-color: #4a5568;
-      color: #e2e8f0;
-    }
-    
-    .file-list-loading,
-    .file-list-empty {
-      color: #a0aec0;
-    }
-    
-    .file-list-error {
-      color: #fc8181;
-    }
-    
-    .file-list-item {
-      color: #e2e8f0;
-    }
-    
-    .file-list-item:hover {
-      background-color: #4a5568;
-    }
-    
-    .file-list-item:active {
-      background-color: #718096;
-    }
-    
-    .file-list-item i {
-      color: #a0aec0;
-    }
+  .animate-spin {
+    animation: spin 1s linear infinite;
   }
 </style>
