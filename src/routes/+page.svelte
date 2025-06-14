@@ -1,156 +1,186 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
-
-  let name = $state("");
-  let greetMsg = $state("");
-
-  async function greet(event: Event) {
-    event.preventDefault();
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    greetMsg = await invoke("greet", { name });
+  import { onMount } from 'svelte';
+  import { writeText } from '@tauri-apps/plugin-clipboard-manager';
+  import AceEditor from '$lib/components/AceEditor.svelte';
+  import Toolbar from '$lib/components/Toolbar.svelte';
+  import Snackbar from '$lib/components/Snackbar.svelte';
+  import FileList from '$lib/components/FileList.svelte';
+  import { 
+    editorContentStore, 
+    snackbarStore, 
+    showSnackbar, 
+    hideSnackbar 
+  } from '$lib/stores/appStore';
+  import { 
+    loadCurrentFile, 
+    saveCurrentFile, 
+    createNewFile 
+  } from '$lib/utils/fileUtils';
+  
+  let aceEditor: AceEditor;
+  let content = $state('');
+  let showFileList = $state(false);
+  let saveTimeoutId: number | null = null;
+  
+  // ストアの状態を取得
+  const snackbarState = $derived($snackbarStore);
+  
+  // 初期化
+  onMount(async () => {
+    try {
+      // 現在のファイルを読み込み
+      content = await loadCurrentFile();
+      editorContentStore.set(content);
+    } catch (error) {
+      showSnackbar('ファイルの読み込みに失敗しました');
+    }
+    
+    // キーボードショートカットの設定
+    const handleKeydown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey) {
+        if (event.key === 'n') {
+          event.preventDefault();
+          handleNewFile();
+        } else if (event.key === 'c' && event.shiftKey) {
+          event.preventDefault();
+          handleCopyToClipboard();
+        }
+      }
+    };
+    
+    document.addEventListener('keydown', handleKeydown);
+    
+    return () => {
+      document.removeEventListener('keydown', handleKeydown);
+      if (saveTimeoutId) {
+        clearTimeout(saveTimeoutId);
+      }
+    };
+  });
+  
+  // 内容が変更されたときの自動保存
+  function handleContentChange(event: CustomEvent<{ value: string }>) {
+    content = event.detail.value;
+    editorContentStore.set(content);
+    
+    // デバウンス処理で自動保存
+    if (saveTimeoutId) {
+      clearTimeout(saveTimeoutId);
+    }
+    
+    saveTimeoutId = setTimeout(async () => {
+      try {
+        await saveCurrentFile(content);
+      } catch (error) {
+        console.error('Auto-save failed:', error);
+      }
+    }, 1000); // 1秒後に保存
+  }
+  
+  // 新規ファイル作成
+  async function handleNewFile() {
+    try {
+      if (content.trim()) {
+        const fileName = await createNewFile(content);
+        const shortFileName = fileName.substring(0, 8) + '...';
+        showSnackbar(
+          `編集中のファイルは ~/.textpad/${shortFileName}.md に保存しました`,
+          '開く',
+          () => {
+            // TODO: ファイルを開く処理
+          }
+        );
+      }
+      
+      // 新しい空の内容に設定
+      content = '';
+      editorContentStore.set('');
+      await saveCurrentFile('');
+      
+      // エディターにフォーカス
+      if (aceEditor) {
+        aceEditor.focus();
+      }
+    } catch (error) {
+      showSnackbar('ファイルの作成に失敗しました');
+      console.error(error);
+    }
+  }
+  
+  // ファイル一覧を開く
+  function handleOpenFileList() {
+    showFileList = true;
+  }
+  
+  // クリップボードにコピー
+  async function handleCopyToClipboard() {
+    try {
+      await writeText(content);
+      showSnackbar('クリップボードにコピーしました');
+    } catch (error) {
+      showSnackbar('クリップボードへのコピーに失敗しました');
+      console.error(error);
+    }
+  }
+  
+  // ファイル選択時の処理
+  function handleFileSelected(event: CustomEvent<{ fileName: string; content: string }>) {
+    const { fileName, content: fileContent } = event.detail;
+    content = fileContent;
+    editorContentStore.set(content);
+    
+    // current.md でない場合は、現在の編集内容として保存
+    if (fileName !== 'current.md') {
+      saveCurrentFile(content);
+      showSnackbar(`${fileName} を読み込みました`);
+    }
   }
 </script>
 
-<main class="container">
-  <h1>Welcome to Tauri + Svelte</h1>
-
-  <div class="row">
-    <a href="https://vitejs.dev" target="_blank">
-      <img src="/vite.svg" class="logo vite" alt="Vite Logo" />
-    </a>
-    <a href="https://tauri.app" target="_blank">
-      <img src="/tauri.svg" class="logo tauri" alt="Tauri Logo" />
-    </a>
-    <a href="https://kit.svelte.dev" target="_blank">
-      <img src="/svelte.svg" class="logo svelte-kit" alt="SvelteKit Logo" />
-    </a>
+<div class="app-container">
+  <!-- ツールバー -->
+  <Toolbar
+    on:newFile={handleNewFile}
+    on:openFileList={handleOpenFileList}
+    on:copyToClipboard={handleCopyToClipboard}
+  />
+  
+  <!-- エディター -->
+  <div class="editor-container">
+    <AceEditor
+      bind:this={aceEditor}
+      bind:value={content}
+      on:change={handleContentChange}
+    />
   </div>
-  <p>Click on the Tauri, Vite, and SvelteKit logos to learn more.</p>
-
-  <form class="row" onsubmit={greet}>
-    <input id="greet-input" placeholder="Enter a name..." bind:value={name} />
-    <button type="submit">Greet</button>
-  </form>
-  <p>{greetMsg}</p>
-</main>
+  
+  <!-- ファイル一覧ダイアログ -->
+  <FileList
+    bind:show={showFileList}
+    on:close={() => showFileList = false}
+    on:fileSelected={handleFileSelected}
+  />
+  
+  <!-- スナックバー -->
+  <Snackbar
+    bind:show={snackbarState.show}
+    message={snackbarState.message}
+    actionText={snackbarState.actionText}
+    actionHandler={snackbarState.actionHandler}
+    on:close={hideSnackbar}
+  />
+</div>
 
 <style>
-.logo.vite:hover {
-  filter: drop-shadow(0 0 2em #747bff);
-}
-
-.logo.svelte-kit:hover {
-  filter: drop-shadow(0 0 2em #ff3e00);
-}
-
-:root {
-  font-family: Inter, Avenir, Helvetica, Arial, sans-serif;
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 400;
-
-  color: #0f0f0f;
-  background-color: #f6f6f6;
-
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  -webkit-text-size-adjust: 100%;
-}
-
-.container {
-  margin: 0;
-  padding-top: 10vh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  text-align: center;
-}
-
-.logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: 0.75s;
-}
-
-.logo.tauri:hover {
-  filter: drop-shadow(0 0 2em #24c8db);
-}
-
-.row {
-  display: flex;
-  justify-content: center;
-}
-
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-
-a:hover {
-  color: #535bf2;
-}
-
-h1 {
-  text-align: center;
-}
-
-input,
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  color: #0f0f0f;
-  background-color: #ffffff;
-  transition: border-color 0.25s;
-  box-shadow: 0 2px 2px rgba(0, 0, 0, 0.2);
-}
-
-button {
-  cursor: pointer;
-}
-
-button:hover {
-  border-color: #396cd8;
-}
-button:active {
-  border-color: #396cd8;
-  background-color: #e8e8e8;
-}
-
-input,
-button {
-  outline: none;
-}
-
-#greet-input {
-  margin-right: 5px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color: #f6f6f6;
-    background-color: #2f2f2f;
+  .app-container {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
   }
-
-  a:hover {
-    color: #24c8db;
+  
+  .editor-container {
+    flex: 1;
+    overflow: hidden;
   }
-
-  input,
-  button {
-    color: #ffffff;
-    background-color: #0f0f0f98;
-  }
-  button:active {
-    background-color: #0f0f0f69;
-  }
-}
-
 </style>
