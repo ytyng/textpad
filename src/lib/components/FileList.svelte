@@ -72,13 +72,13 @@
     // UUID7 の場合、タイムスタンプを抽出して日時に変換
     const nameWithoutExt = fileName.replace('.md', '');
     try {
-      // UUID7 の最初の48ビット（12文字）はタイムスタンプ
+      // UUID7 の最初の48ビット（12文字）はミリ秒単位のタイムスタンプ
       const timestampHex = nameWithoutExt.substring(0, 12);
-      const timestamp = parseInt(timestampHex, 16);
-      const date = new Date(timestamp);
+      const timestampMs = parseInt(timestampHex, 16);
+      const date = new Date(timestampMs);
       
-      if (!isNaN(date.getTime())) {
-        return `📄 ${date.toLocaleString('ja-JP')}`;
+      if (!isNaN(date.getTime()) && date.getFullYear() > 1970) {
+        return `📄 ${date.toISOString().split('T')[0]}`;
       }
     } catch (e) {
       // UUID7 でない場合はそのまま表示
