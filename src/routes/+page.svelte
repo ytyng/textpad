@@ -31,6 +31,13 @@
       // 現在のファイルを読み込み
       content = await loadCurrentFile();
       editorContentStore.set(content);
+      
+      // エディターの初期化を待ってからフォーカス
+      setTimeout(() => {
+        if (aceEditor) {
+          aceEditor.focus();
+        }
+      }, 100);
     } catch (error) {
       showSnackbar('ファイルの読み込みに失敗しました');
     }

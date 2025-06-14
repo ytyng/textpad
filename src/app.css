@@ -1,6 +1,14 @@
 @import "tailwindcss";
 @import "bootstrap-icons/font/bootstrap-icons.css";
 
+/* ルートレベルの背景色設定 */
+html, body {
+  background-color: #777;
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
 /* ACE Editor のベーススタイル */
 .ace_editor {
   font-size: 14px !important;

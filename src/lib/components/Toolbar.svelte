@@ -21,11 +21,6 @@
 </script>
 
 <div class="toolbar">
-  <h1 class="toolbar-title">
-    <i class="bi bi-file-text"></i>
-    TextPad
-  </h1>
-  
   <div class="toolbar-actions">
     <button
       class="toolbar-button"
@@ -60,23 +55,14 @@
   .toolbar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: 8px 16px;
-    background-color: #f8f9fa;
-    border-bottom: 1px solid #e9ecef;
-    height: 48px;
+    justify-content: flex-start;
+    padding: 4px 8px;
+    background-color: #f5f5f5;
+    border-bottom: 1px solid #e0e0e0;
+    height: 36px;
     flex-shrink: 0;
   }
   
-  .toolbar-title {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 600;
-    color: #343a40;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
   
   .toolbar-actions {
     display: flex;
@@ -87,32 +73,32 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    padding: 6px 12px;
+    padding: 4px 10px;
     background: none;
     border: 1px solid transparent;
-    border-radius: 6px;
+    border-radius: 4px;
     cursor: pointer;
-    font-size: 14px;
+    font-size: 13px;
     color: #495057;
     transition: all 0.2s ease;
   }
   
   .toolbar-button:hover {
-    background-color: #e9ecef;
-    border-color: #dee2e6;
+    background-color: #e8e8e8;
+    border-color: #d0d0d0;
   }
   
   .toolbar-button:active {
-    background-color: #dee2e6;
+    background-color: #d8d8d8;
     transform: translateY(1px);
   }
   
   .toolbar-button i {
-    font-size: 16px;
+    font-size: 14px;
   }
   
   .toolbar-button-text {
-    font-weight: 500;
+    font-weight: 400;
   }
   
   @media (max-width: 640px) {
@@ -121,7 +107,7 @@
     }
     
     .toolbar-button {
-      padding: 6px 8px;
+      padding: 4px 6px;
     }
   }
   
@@ -132,9 +118,6 @@
       border-bottom-color: #4a5568;
     }
     
-    .toolbar-title {
-      color: #e2e8f0;
-    }
     
     .toolbar-button {
       color: #cbd5e0;

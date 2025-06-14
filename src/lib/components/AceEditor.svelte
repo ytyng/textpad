@@ -6,6 +6,7 @@
   // ACE のワーカーとテーマを設定
   import 'ace-builds/src-noconflict/mode-markdown';
   import 'ace-builds/src-noconflict/theme-textmate';
+  import 'ace-builds/src-noconflict/theme-monokai';
   import 'ace-builds/src-noconflict/ext-language_tools';
   
   export let value: string = '';
@@ -17,13 +18,20 @@
   
   let container: HTMLDivElement;
   let editor: ace.Ace.Editor;
+  let isDarkMode = false;
+  
+  // ダークモードかどうかを検出
+  function checkDarkMode() {
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  }
   
   onMount(() => {
     // ACE エディターを初期化
     editor = ace.edit(container);
     
-    // エディターの設定
-    editor.setTheme('ace/theme/textmate');
+    // ダークモードを検出してテーマを設定
+    isDarkMode = checkDarkMode();
+    editor.setTheme(isDarkMode ? 'ace/theme/monokai' : 'ace/theme/textmate');
     editor.session.setMode('ace/mode/markdown');
     editor.setOptions({
       enableBasicAutocompletion: true,
@@ -35,6 +43,10 @@
       wrap: true,
       readOnly: readonly
     });
+    
+    // エディターの内部 padding を設定
+    editor.renderer.setScrollMargin(4, 4, 4, 4);
+    editor.renderer.setPadding(4);
     
     // 初期値を設定
     editor.setValue(value, -1);
@@ -48,8 +60,17 @@
       }
     });
     
+    // ダークモード切り替えを監視
+    const darkModeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleDarkModeChange = (e: MediaQueryListEvent) => {
+      isDarkMode = e.matches;
+      editor.setTheme(isDarkMode ? 'ace/theme/monokai' : 'ace/theme/textmate');
+    };
+    darkModeMediaQuery.addEventListener('change', handleDarkModeChange);
+    
     // クリーンアップ
     return () => {
+      darkModeMediaQuery.removeEventListener('change', handleDarkModeChange);
       if (editor) {
         editor.destroy();
       }
