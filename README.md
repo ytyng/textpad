@@ -111,6 +111,67 @@ textpad/
 - `uuidv7`: UUID v7生成
 - `tailwindcss`: CSSフレームワーク
 
+## アイコンの更新方法
+
+TextPad のアイコンは memento のアイコン生成ツールを使用して作成されています。
+
+### アイコン生成手順
+
+1. memento のアイコンツール (ytyng-mcp) を使用してアイコンを生成：
+
+```bash
+# Claude Code で以下を実行
+mcp__ytyng-mcp__get_icon_creator_url({
+  "pictogram": "edit",
+  "background_color": "#444444",
+  "pictogram_color": "#ffffff", 
+  "margin_percent": 8,
+  "size": 512,
+  "format": "png"
+})
+```
+
+2. 生成されたアイコンを各サイズにリサイズ：
+
+```bash
+# 512x512 のベースアイコンを保存
+curl -o /tmp/new_icon.png "生成されたURL"
+cp /tmp/new_icon.png src-tauri/icons/icon.png
+
+# 各サイズにリサイズ
+sips -z 128 128 /tmp/new_icon.png --out src-tauri/icons/128x128.png
+sips -z 256 256 /tmp/new_icon.png --out src-tauri/icons/128x128@2x.png
+sips -z 32 32 /tmp/new_icon.png --out src-tauri/icons/32x32.png
+```
+
+3. Mac 用 icns ファイルを生成：
+
+```bash
+# iconset フォルダを作成
+mkdir -p /tmp/icon.iconset
+
+# 各サイズを配置
+cp src-tauri/icons/32x32.png /tmp/icon.iconset/icon_16x16@2x.png
+cp src-tauri/icons/32x32.png /tmp/icon.iconset/icon_32x32.png
+sips -z 64 64 /tmp/new_icon.png --out /tmp/icon.iconset/icon_32x32@2x.png
+cp src-tauri/icons/128x128.png /tmp/icon.iconset/icon_128x128.png
+cp src-tauri/icons/128x128@2x.png /tmp/icon.iconset/icon_128x128@2x.png
+cp src-tauri/icons/128x128@2x.png /tmp/icon.iconset/icon_256x256.png
+cp src-tauri/icons/icon.png /tmp/icon.iconset/icon_256x256@2x.png
+cp src-tauri/icons/icon.png /tmp/icon.iconset/icon_512x512.png
+sips -z 1024 1024 /tmp/new_icon.png --out /tmp/icon.iconset/icon_512x512@2x.png
+
+# icns ファイルを生成
+iconutil -c icns /tmp/icon.iconset -o src-tauri/icons/icon.icns
+```
+
+### アイコン設定について
+
+- **背景色**: `#444444` (ミディアムグレー)
+- **アイコン色**: `#ffffff` (白)
+- **マージン**: 8% (Mac アプリ表示に最適化)
+- **pictogram**: `edit` (ペンシルアイコン)
+
 ## ライセンス
 
 MIT License

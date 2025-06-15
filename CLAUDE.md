@@ -64,6 +64,46 @@ npm run tauri build
 - Tailwind classes の使用を確認
 - dark mode の対応状況を確認
 
+### アイコン更新手順
+
+TextPad のアイコンは memento (ytyng-mcp) のアイコン生成ツールを使用して作成してるで。
+
+#### Claude Code でのアイコン生成方法
+
+```typescript
+// 1. アイコン生成 URL を取得
+mcp__ytyng-mcp__get_icon_creator_url({
+  "pictogram": "edit",
+  "background_color": "#444444",
+  "pictogram_color": "#ffffff", 
+  "margin_percent": 8,          // Mac アプリ表示に最適化
+  "size": 512,
+  "format": "png"
+})
+
+// 2. 生成された URL からダウンロード
+curl -o /tmp/new_icon.png "生成されたURL"
+
+// 3. 各サイズを生成
+sips -z 128 128 /tmp/new_icon.png --out src-tauri/icons/128x128.png
+sips -z 256 256 /tmp/new_icon.png --out src-tauri/icons/128x128@2x.png
+sips -z 32 32 /tmp/new_icon.png --out src-tauri/icons/32x32.png
+cp /tmp/new_icon.png src-tauri/icons/icon.png
+
+// 4. Mac 用 icns ファイル生成
+mkdir -p /tmp/icon.iconset
+// (各サイズを iconset に配置)
+iconutil -c icns /tmp/icon.iconset -o src-tauri/icons/icon.icns
+```
+
+#### アイコン設定値
+
+- **pictogram**: `edit` (ペンシルアイコン)
+- **background_color**: `#444444` (ミディアムグレー)
+- **pictogram_color**: `#ffffff` (白)
+- **margin_percent**: `8` (Mac での表示に最適化)
+- **size**: `512` (ベースサイズ)
+
 ### 今後の改善案
 
 - [ ] キーボードショートカットの拡充
