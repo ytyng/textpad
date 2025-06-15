@@ -12,9 +12,9 @@
   "app": {
     "windows": [
       {
-        "title": "textpad",
-        "width": 1200,
-        "height": 800,
+        "title": "TextPad ( ⇧⌘P )",
+        "width": 800,
+        "height": 600,
         "fullscreen": false,
         "resizable": true,
         "transparent": true,
