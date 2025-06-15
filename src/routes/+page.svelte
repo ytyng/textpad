@@ -15,7 +15,8 @@
   import { 
     loadCurrentFile, 
     saveCurrentFile, 
-    createNewFile 
+    createNewFile,
+    getTextpadDir 
   } from '$lib/utils/fileUtils';
   import { createMementoNote } from '$lib/utils/mementoUtils';
   
@@ -23,6 +24,8 @@
   let content = $state('');
   let showFileList = $state(false);
   let saveTimeoutId: number | null = null;
+  let originalContent = $state(''); // ファイルから読み込んだ元の内容
+  let isDirty = $state(false); // 内容が変更されたかどうか
   
   // ストアの状態を取得
   const snackbarState = $derived($snackbarStore);
@@ -32,6 +35,8 @@
     try {
       // 現在のファイルを読み込み
       content = await loadCurrentFile();
+      originalContent = content; // 元の内容を保存
+      isDirty = false;
       editorContentStore.set(content);
       
       // エディターの初期化を待ってからフォーカス
@@ -72,6 +77,9 @@
     content = event.detail.value;
     editorContentStore.set(content);
     
+    // 変更状態を追跡
+    isDirty = content !== originalContent;
+    
     // デバウンス処理で自動保存
     if (saveTimeoutId) {
       clearTimeout(saveTimeoutId);
@@ -89,20 +97,25 @@
   // 新規ファイル作成
   async function handleNewFile() {
     try {
-      if (content.trim()) {
+      // 内容が変更されている場合のみファイルを保存
+      if (content.trim() && isDirty) {
         const fileName = await createNewFile(content);
         const shortFileName = fileName.substring(0, 8) + '...';
         showSnackbar(
           `編集中のファイルは ~/.textpad/histories/${shortFileName}.md に保存しました`,
           '開く',
-          () => {
-            // TODO: ファイルを開く処理
+          async () => {
+            const textpadDir = await getTextpadDir();
+            const filePath = `${textpadDir}/histories/${fileName}`;
+            await open(filePath);
           }
         );
       }
       
       // 新しい空の内容に設定
       content = '';
+      originalContent = '';
+      isDirty = false;
       editorContentStore.set('');
       await saveCurrentFile('');
       
@@ -186,6 +199,8 @@
   function handleFileSelected(event: CustomEvent<{ fileName: string; content: string }>) {
     const { fileName, content: fileContent } = event.detail;
     content = fileContent;
+    originalContent = fileContent; // 読み込んだ内容を元の内容として保存
+    isDirty = false; // 変更なしの状態にリセット
     editorContentStore.set(content);
     
     // current.md でない場合は、現在の編集内容として保存
