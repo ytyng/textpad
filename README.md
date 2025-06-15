@@ -125,7 +125,7 @@ mcp__ytyng-mcp__get_icon_creator_url({
   "pictogram": "edit",
   "background_color": "#444444",
   "pictogram_color": "#ffffff", 
-  "margin_percent": 8,
+  "margin_percent": 10,
   "size": 512,
   "format": "png"
 })
@@ -169,7 +169,7 @@ iconutil -c icns /tmp/icon.iconset -o src-tauri/icons/icon.icns
 
 - **背景色**: `#444444` (ミディアムグレー)
 - **アイコン色**: `#ffffff` (白)
-- **マージン**: 8% (Mac アプリ表示に最適化)
+- **マージン**: 10% (Mac アプリ表示に最適化)
 - **pictogram**: `edit` (ペンシルアイコン)
 
 ## ライセンス
