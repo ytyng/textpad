@@ -73,8 +73,23 @@ TextPadで作成・編集されたファイルは以下の場所に保存され�
 $HOME/.textpad/
 ├── current.md          # 現在編集中のファイル
 ├── 01976e7a-xxxx.md   # UUID7形式のファイル名
+├── config.yaml         # 設定ファイル（オプション）
 └── ...
 ```
+
+## 設定ファイル (config.yaml)
+
+TextPad は `~/.textpad/config.yaml` から設定を読み込みます。現在サポートされている設定項目：
+
+### memento 連携設定
+
+memento への保存機能を利用する場合、API トークンを設定できます：
+
+```yaml
+D_YTYNG_API_TOKEN: "あなたのAPIトークン"
+```
+
+設定ファイルがない場合は、環境変数 `D_YTYNG_API_TOKEN` からも読み込まれます。
 
 ## 開発者向け情報
 
