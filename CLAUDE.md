@@ -52,11 +52,23 @@ npm run tauri build
 ```yaml
 # memento API トークン
 D_YTYNG_API_TOKEN: "あなたのトークン"
+
+# Google Gemini API キー（AI サジェスト機能用）
+GOOGLE_GEMINI_API_KEY: "あなたのGemini APIキー"
 ```
 
-- memento への保存機能で使用される
-- 設定ファイルがない場合は環境変数 `D_YTYNG_API_TOKEN` から読み込む
-- `src/lib/utils/configUtils.ts` で実装済み
+**機能**:
+- **memento 保存**: memento への保存機能で使用
+- **AI サジェスト**: Google Gemini を使った文章補完機能
+  - 1秒のデバウンス処理で API コール頻度を制御
+  - 10文字以上の入力で動作
+  - Tab キーでサジェスト採用
+  - サジェストは半透明で5秒間表示
+
+**実装場所**:
+- 設定読み込み: `src/lib/utils/configUtils.ts`
+- AI サジェスト: `src/lib/components/AceEditor.svelte`
+- Gemini API 呼び出し: `src-tauri/src/lib.rs`
 
 ### AI 支援での注意点
 

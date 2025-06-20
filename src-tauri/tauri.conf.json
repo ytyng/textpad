@@ -17,14 +17,15 @@
         "height": 600,
         "fullscreen": false,
         "resizable": true,
-        "transparent": true,
+        "transparent": false,
         "decorations": true
       }
     ],
     "security": {
       "csp": null,
       "dangerousDisableAssetCspModification": true
-    }
+    },
+    "macOSPrivateApi": false
   },
   "bundle": {
     "active": true,

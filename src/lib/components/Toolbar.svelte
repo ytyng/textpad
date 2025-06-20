@@ -1,31 +1,75 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
-  
+  import { get } from 'svelte/store';
+  import { editorStore } from '../stores/editorStore';
+
   const dispatch = createEventDispatcher<{
     newFile: void;
     openFileList: void;
     copyToClipboard: void;
     saveToMemento: void;
   }>();
-  
+
   function handleNewFile() {
     dispatch('newFile');
   }
-  
+
   function handleOpenFileList() {
     dispatch('openFileList');
   }
-  
+
   function handleCopyToClipboard() {
     dispatch('copyToClipboard');
   }
-  
+
   function handleSaveToMemento() {
     dispatch('saveToMemento');
   }
+
+  function handleDebug() {
+    console.log('Debug button clicked');
+
+    // get() を使って一回だけエディターインスタンスを取得
+    const aceEditorInstance = get(editorStore);
+    if(!aceEditorInstance) {
+      console.warn('ACE Editor instance is not available');
+      return;
+    }
+
+    console.log('=== ACE Editor Debug Info ===');
+    console.log('ACE Editor Instance:', aceEditorInstance);
+    console.log('Editor content:', aceEditorInstance.getValue());
+    console.log('Editor session:', aceEditorInstance.getSession());
+    console.log('Cursor position:', aceEditorInstance.getCursorPosition());
+    console.log('Selection range:', aceEditorInstance.getSelectionRange());
+    console.log('Editor renderer:', aceEditorInstance.renderer);
+    console.log('Editor options:', {
+      fontSize: aceEditorInstance.getOption('fontSize'),
+      fontFamily: aceEditorInstance.getOption('fontFamily'),
+      wrap: aceEditorInstance.getOption('wrap')
+    });
+
+    // サジェスト機能のデバッグ
+    const suggestionElements = document.querySelectorAll('.textpad-suggestion');
+    console.log('Suggestion elements in DOM:', suggestionElements);
+
+    // ゴーストテキストのテスト
+    const currentPosition = aceEditorInstance.getCursorPosition();
+    console.log('Current cursor position:', currentPosition);
+
+    // ゴーストテキスト機能があるかチェック
+    aceEditorInstance.setGhostText('🐛 Debug Mode\nテストゴーストテキスト\n改行も表示されるかな？', currentPosition);
+    console.log('Ghost text set successfully');
+
+    setTimeout(() => {
+      aceEditorInstance.removeGhostText();
+      console.log('Ghost text cleared');
+    }, 3000);
+
+  }
 </script>
 
-<div class="flex items-center justify-start h-9 px-2 bg-neutral-100 border-b border-neutral-300 flex-shrink-0 dark:bg-neutral-800 dark:border-neutral-600">
+<div class="flex items-center justify-between f-full h-8 px-2 bg-neutral-100 border-b border-neutral-300 flex-shrink-0 dark:bg-neutral-800 dark:border-neutral-600">
   <div class="flex gap-1">
     <button
       class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
@@ -35,7 +79,7 @@
       <i class="bi bi-file-plus text-sm"></i>
       <span class="hidden sm:inline">新規</span>
     </button>
-    
+
     <button
       class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
       on:click={handleOpenFileList}
@@ -44,7 +88,7 @@
       <i class="bi bi-list-ul text-sm"></i>
       <span class="hidden sm:inline">一覧</span>
     </button>
-    
+
     <button
       class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
       on:click={handleCopyToClipboard}
@@ -53,7 +97,7 @@
       <i class="bi bi-clipboard text-sm"></i>
       <span class="hidden sm:inline">コピー</span>
     </button>
-    
+
     <button
       class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
       on:click={handleSaveToMemento}
@@ -61,6 +105,17 @@
     >
       <i class="bi bi-cloud-upload text-sm"></i>
       <span class="hidden sm:inline">memento</span>
+    </button>
+  </div>
+  <div>
+
+    <button
+      class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
+      on:click={handleDebug}
+      title="Debug"
+    >
+      <i class="bi bi-bug text-sm"></i>
+      <span class="hidden sm:inline">Debug</span>
     </button>
   </div>
 </div>
