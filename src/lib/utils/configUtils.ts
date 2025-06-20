@@ -3,6 +3,7 @@ import { TEXTPAD_DIR } from './fileUtils';
 
 export interface Config {
   D_YTYNG_API_TOKEN?: string;
+  GOOGLE_GEMINI_API_KEY?: string;
 }
 
 const CONFIG_FILE = 'config.yaml';
@@ -36,6 +37,8 @@ function parseSimpleYaml(yamlContent: string): Config {
     
     if (key === 'D_YTYNG_API_TOKEN') {
       config.D_YTYNG_API_TOKEN = cleanValue;
+    } else if (key === 'GOOGLE_GEMINI_API_KEY') {
+      config.GOOGLE_GEMINI_API_KEY = cleanValue;
     }
   }
   
