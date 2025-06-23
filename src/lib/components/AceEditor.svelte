@@ -131,18 +131,17 @@
     }, 1000);
   }
 
-  onMount(async () => {
+  onMount(() => {
     // 設定を読み込んで自動補完の有効/無効を設定
-    try {
-      const config = await loadConfig();
+    loadConfig().then((config) => {
       // AUTO_COMPLETION_ENABLED が設定されてなかったら、デフォルトは true（有効）
       autoCompletionEnabled = config.AUTO_COMPLETION_ENABLED !== false;
       console.log('Auto completion enabled:', autoCompletionEnabled);
-    } catch (error) {
+    }).catch((error) => {
       console.error('Failed to load config for auto completion:', error);
       // エラー時はデフォルト値（有効）を維持
       autoCompletionEnabled = true;
-    }
+    });
 
     // ACE エディターを初期化
     editor = ace.edit(container);
@@ -202,7 +201,7 @@
     });
 
     // スクロール時にもサジェストを消去
-    editor.on('changeScrollTop', () => {
+    editor.session.on('changeScrollTop', () => {
       hideSuggestion(); // スクロール時は表示だけ隠す
     });
 

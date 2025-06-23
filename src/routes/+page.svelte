@@ -31,10 +31,9 @@
   const snackbarState = $derived($snackbarStore);
   
   // 初期化
-  onMount(async () => {
-    try {
-      // 現在のファイルを読み込み
-      content = await loadCurrentFile();
+  onMount(() => {
+    loadCurrentFile().then((loadedContent) => {
+      content = loadedContent;
       originalContent = content; // 元の内容を保存
       isDirty = false;
       editorContentStore.set(content);
@@ -45,9 +44,9 @@
           aceEditor.focus();
         }
       }, 100);
-    } catch (error) {
+    }).catch((error) => {
       showSnackbar('ファイルの読み込みに失敗しました');
-    }
+    });
     
     // キーボードショートカットの設定
     const handleKeydown = (event: KeyboardEvent) => {
@@ -143,7 +142,8 @@
       showSnackbar('クリップボードにコピーしました');
     } catch (error) {
       console.error('クリップボードコピーエラー:', error);
-      showSnackbar(`クリップボードへのコピーに失敗しました: ${error.message || error}`);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      showSnackbar(`クリップボードへのコピーに失敗しました: ${errorMessage}`);
     }
   }
   

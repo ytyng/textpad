@@ -55,6 +55,9 @@ D_YTYNG_API_TOKEN: "あなたのトークン"
 
 # Google Gemini API キー（AI サジェスト機能用）
 GOOGLE_GEMINI_API_KEY: "あなたのGemini APIキー"
+
+# 自動補完機能の有効/無効（デフォルト: true）
+AUTO_COMPLETION_ENABLED: true
 ```
 
 **機能**:
@@ -64,6 +67,7 @@ GOOGLE_GEMINI_API_KEY: "あなたのGemini APIキー"
   - 10文字以上の入力で動作
   - Tab キーでサジェスト採用
   - サジェストは半透明で5秒間表示
+  - **AUTO_COMPLETION_ENABLED: false** でも Option + Enter で手動補完可能
 
 **実装場所**:
 - 設定読み込み: `src/lib/utils/configUtils.ts`

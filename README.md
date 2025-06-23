@@ -20,6 +20,7 @@ TextPadは、Tauri + SvelteKit + TypeScriptで構築されたクロスプラッ�
   - `Cmd+N`: 新規ファイル作成
   - `Shift+Cmd+C`: クリップボードにコピー
   - `Tab`: AI サジェスト採用
+  - `Option+Enter`: 手動でAI サジェスト取得
 
 ## 技術スタック
 
@@ -97,6 +98,7 @@ Google Gemini を使った AI テキストサジェスト機能を利用する�
 
 ```yaml
 GOOGLE_GEMINI_API_KEY: "あなたのGemini APIキー"
+AUTO_COMPLETION_ENABLED: true  # 自動補完の有効/無効（デフォルト: true）
 ```
 
 **AI サジェスト機能の使い方**：
@@ -104,6 +106,7 @@ GOOGLE_GEMINI_API_KEY: "あなたのGemini APIキー"
 - サジェストは半透明で表示され、5秒後に自動消去されます
 - `Tab` キーを押すとサジェストを採用できます
 - 10文字以上入力した場合にサジェストが動作します
+- **自動補完を無効化**（AUTO_COMPLETION_ENABLED: false）しても、`Option + Enter` で手動補完可能
 
 設定ファイルがない場合は、環境変数からも読み込まれます。
 
