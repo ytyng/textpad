@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createEventDispatcher, onMount } from 'svelte';
-  import { getFileList, loadFile, loadFilePreview, loadCurrentFile } from '../utils/fileUtils';
+  import { getFileList, loadFile, loadFilePreview } from '../utils/fileUtils';
   import { getDateTimeString } from '../svelteutils/date';
   import { humanReadableTime } from '../svelteutils/time';
 
@@ -24,9 +24,6 @@
       error = '';
       files = await getFileList();
 
-      // current.md も含める
-      files.unshift('current.md');
-
       // プレビューと日時をクリア
       filePreviews.clear();
       fileDates.clear();
@@ -34,19 +31,10 @@
       // 各ファイルのプレビューと日時を非同期で読み込み
       files.forEach(async (fileName) => {
         try {
-          let preview: string;
-          let date: Date;
+          const preview = await loadFilePreview(fileName);
+          const date = extractDateFromUUID7(fileName);
           
-          if (fileName === 'current.md') {
-            // 現在編集中ファイルはプレビューを表示しない
-            date = new Date(); // current.md は現在時刻
-          } else {
-            preview = await loadFilePreview(fileName);
-            // UUID7 からタイムスタンプを抽出
-            date = extractDateFromUUID7(fileName);
-            filePreviews.set(fileName, preview);
-          }
-          
+          filePreviews.set(fileName, preview);
           fileDates.set(fileName, date);
           filePreviews = filePreviews; // Svelte の reactivity をトリガー
           fileDates = fileDates;
@@ -67,12 +55,7 @@
   async function selectFile(fileName: string) {
     try {
       loading = true;
-      let content: string;
-      if (fileName === 'current.md') {
-        content = await loadCurrentFile();
-      } else {
-        content = await loadFile(fileName);
-      }
+      const content = await loadFile(fileName);
       dispatch('fileSelected', { fileName, content });
       show = false;
     } catch (err) {
@@ -122,21 +105,19 @@
       const timestampMs = parseInt(timestampHex, 16);
       
       // デバッグログ（一時的）
-      if (fileName !== 'current.md') {
-        console.log('UUID7 parsing:', {
-          fileName,
-          nameWithoutExt,
-          uuidWithoutHyphens,
-          timestampHex,
-          timestampMs,
-          timestampMsInSeconds: timestampMs / 1000,
-          date: new Date(timestampMs),
-          dateCheck: {
-            year: new Date(timestampMs).getFullYear(),
-            isValid: !isNaN(new Date(timestampMs).getTime())
-          }
-        });
-      }
+      console.log('UUID7 parsing:', {
+        fileName,
+        nameWithoutExt,
+        uuidWithoutHyphens,
+        timestampHex,
+        timestampMs,
+        timestampMsInSeconds: timestampMs / 1000,
+        date: new Date(timestampMs),
+        dateCheck: {
+          year: new Date(timestampMs).getFullYear(),
+          isValid: !isNaN(new Date(timestampMs).getTime())
+        }
+      });
       
       const date = new Date(timestampMs);
       
@@ -157,10 +138,6 @@
   
   // ファイル名を整形（日時形式に変換）
   function formatFileName(fileName: string): string {
-    if (fileName === 'current.md') {
-      return '📝 現在編集中';
-    }
-    
     return `📄 ${fileName.replace('.md', '')}`;
   }
 </script>
