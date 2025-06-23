@@ -4,6 +4,7 @@
   import ace from 'ace-builds';
   import { invoke } from '@tauri-apps/api/core';
   import { editorStore } from '../stores/editorStore';
+  import { loadConfig } from '../utils/configUtils';
 
   // ACE のワーカーとテーマを設定
   import 'ace-builds/src-noconflict/mode-markdown';
@@ -23,19 +24,20 @@
   let isDarkMode = false;
   let currentSuggestion = '';
   let suggestStartedTime = null;
+  let autoCompletionEnabled = true; // デフォルトは有効
 
   // ダークモードかどうかを検出
   function checkDarkMode() {
     return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
   }
 
-  // AI サジェストを取得
-  async function getSuggestion(text: string) {
+  // AI サジェストを取得（共通処理）
+  async function getSuggestionCore(text: string, isManual: boolean = false) {
     editor.removeGhostText();
     suggestStartedTime = Date.now();
     const currentSuggestStartedTime = suggestStartedTime;
 
-    console.log('getSuggestion called with text length:', text.trim().length);
+    console.log('getSuggestionCore called with text length:', text.trim().length, 'manual:', isManual);
 
     if (text.trim().length < 10) {
       console.log('Skipping suggestion - text length insufficient');
@@ -64,6 +66,23 @@
     } catch (error) {
       console.error('Failed to get suggestion:', error);
     }
+  }
+
+  // 自動補完用のサジェスト取得
+  async function getSuggestion(text: string) {
+    // 自動補完が無効になっている場合はスキップ
+    if (!autoCompletionEnabled) {
+      console.log('Skipping suggestion - auto completion disabled');
+      return;
+    }
+
+    await getSuggestionCore(text, false);
+  }
+
+  // 手動補完用のサジェスト取得
+  async function getManualSuggestion() {
+    const text = editor.getValue();
+    await getSuggestionCore(text, true);
   }
 
   function hideSuggestion() {
@@ -113,6 +132,18 @@
   }
 
   onMount(async () => {
+    // 設定を読み込んで自動補完の有効/無効を設定
+    try {
+      const config = await loadConfig();
+      // AUTO_COMPLETION_ENABLED が設定されてなかったら、デフォルトは true（有効）
+      autoCompletionEnabled = config.AUTO_COMPLETION_ENABLED !== false;
+      console.log('Auto completion enabled:', autoCompletionEnabled);
+    } catch (error) {
+      console.error('Failed to load config for auto completion:', error);
+      // エラー時はデフォルト値（有効）を維持
+      autoCompletionEnabled = true;
+    }
+
     // ACE エディターを初期化
     editor = ace.edit(container);
 
@@ -185,6 +216,16 @@
           return true;
         }
         return false; // デフォルトの Tab 動作を実行
+      }
+    });
+
+    // Option + Enter で手動サジェストを取得
+    editor.commands.addCommand({
+      name: 'getManualSuggestion',
+      bindKey: { win: 'Alt-Enter', mac: 'Alt-Enter' },
+      exec: function(editor) {
+        getManualSuggestion();
+        return true;
       }
     });
 
