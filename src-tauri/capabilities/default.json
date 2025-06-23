@@ -20,27 +20,27 @@
     "fs:allow-exists",
     {
       "identifier": "fs:allow-read-text-file",
-      "allow": [{ "path": "$HOME/.textpad/**" }]
+      "allow": [{ "path": "$HOME/.textpad" }, { "path": "$HOME/.textpad/**" }]
     },
     {
       "identifier": "fs:allow-write-text-file", 
-      "allow": [{ "path": "$HOME/.textpad/**" }]
+      "allow": [{ "path": "$HOME/.textpad" }, { "path": "$HOME/.textpad/**" }]
     },
     {
       "identifier": "fs:allow-create",
-      "allow": [{ "path": "$HOME/.textpad/**" }]
+      "allow": [{ "path": "$HOME/.textpad" }, { "path": "$HOME/.textpad/**" }]
     },
     {
       "identifier": "fs:allow-mkdir",
-      "allow": [{ "path": "$HOME/.textpad/**" }, { "path": "$HOME/.textpad" }]
+      "allow": [{ "path": "$HOME/.textpad" }, { "path": "$HOME/.textpad/**" }]
     },
     {
       "identifier": "fs:allow-read-dir",
-      "allow": [{ "path": "$HOME/.textpad/**" }]
+      "allow": [{ "path": "$HOME/.textpad" }, { "path": "$HOME/.textpad/**" }]
     },
     {
       "identifier": "fs:allow-exists",
-      "allow": [{ "path": "$HOME/.textpad/**" }]
+      "allow": [{ "path": "$HOME/.textpad" }, { "path": "$HOME/.textpad/**" }]
     },
     "dialog:default"
   ]

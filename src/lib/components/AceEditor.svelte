@@ -255,6 +255,13 @@
     editor.moveCursorToPosition(cursorPosition);
   }
 
+  // 外部からエディターにフォーカスできるメソッドを公開
+  export function focus() {
+    if (editor) {
+      editor.focus();
+    }
+  }
+
 </script>
 
 <div

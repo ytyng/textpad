@@ -83,10 +83,10 @@
     <button
       class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
       on:click={handleOpenFileList}
-      title="ファイル一覧"
+      title="履歴"
     >
       <i class="bi bi-list-ul text-sm"></i>
-      <span class="hidden sm:inline">一覧</span>
+      <span class="hidden sm:inline">履歴</span>
     </button>
 
     <button
