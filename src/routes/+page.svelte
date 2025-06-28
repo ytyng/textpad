@@ -2,6 +2,8 @@
   import { onMount } from 'svelte';
   import { writeText } from '@tauri-apps/plugin-clipboard-manager';
   import { open } from '@tauri-apps/plugin-shell';
+  import { invoke } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
   import AceEditor from '$lib/components/AceEditor.svelte';
   import Toolbar from '$lib/components/Toolbar.svelte';
   import Snackbar from '$lib/components/Snackbar.svelte';
@@ -26,6 +28,8 @@
   let saveTimeoutId: number | null = null;
   let originalContent = $state(''); // ファイルから読み込んだ元の内容
   let isDirty = $state(false); // 内容が変更されたかどうか
+  let isListening = $state(false);
+  let interimTranscript = $state('');
   
   // ストアの状態を取得
   const snackbarState = $derived($snackbarStore);
@@ -46,6 +50,46 @@
       }, 100);
     }).catch((error) => {
       showSnackbar('ファイルの読み込みに失敗しました');
+    });
+    
+    // Tauri のイベントリスナーを設定（音声認識結果受信用）
+    listen('speech-recognition-result', (event) => {
+      const result = event.payload as { text: string; is_final: boolean };
+      
+      if (result.is_final) {
+        // 最終結果をエディタに追加
+        const newContent = content + result.text;
+        content = newContent;
+        editorContentStore.set(newContent);
+        isDirty = true;
+        
+        // 自動保存をトリガー
+        handleContentChange({ detail: { value: newContent } } as CustomEvent);
+        
+        // 音声認識を停止
+        isListening = false;
+        interimTranscript = '';
+      } else {
+        // 途中結果を表示
+        interimTranscript = result.text;
+      }
+    });
+    
+    listen('speech-recognition-started', () => {
+      console.log('音声認識が開始されました');
+    });
+    
+    listen('speech-recognition-stopped', () => {
+      console.log('音声認識が停止されました');
+      isListening = false;
+      interimTranscript = '';
+    });
+    
+    listen('speech-recognition-error', (event) => {
+      const error = event.payload as { error: string };
+      console.error('音声認識エラー:', error.error);
+      isListening = false;
+      interimTranscript = '';
     });
     
     // キーボードショートカットの設定
@@ -209,6 +253,37 @@
       showSnackbar(`${fileName} を読み込みました`);
     }
   }
+  
+  // 音声入力の開始
+  async function handleStartVoiceInput() {
+    if (isListening) return;
+    
+    try {
+      await invoke('start_speech_recognition');
+      isListening = true;
+      showSnackbar('音声入力を開始しました 🎤');
+    } catch (error) {
+      console.error('音声認識の開始に失敗:', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      showSnackbar(`音声入力の開始に失敗しました: ${errorMessage}`);
+    }
+  }
+  
+  // 音声入力の停止
+  async function handleStopVoiceInput() {
+    if (!isListening) return;
+    
+    try {
+      await invoke('stop_speech_recognition');
+      isListening = false;
+      interimTranscript = '';
+      showSnackbar('音声入力を停止しました');
+    } catch (error) {
+      console.error('音声認識の停止に失敗:', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      showSnackbar(`音声入力の停止に失敗しました: ${errorMessage}`);
+    }
+  }
 </script>
 
 <div class="app-container">
@@ -218,6 +293,8 @@
     on:openFileList={handleOpenFileList}
     on:copyToClipboard={handleCopyToClipboard}
     on:saveToMemento={handleSaveToMemento}
+    on:startVoiceInput={handleStartVoiceInput}
+    on:stopVoiceInput={handleStopVoiceInput}
   />
   
   <!-- エディター -->
@@ -227,6 +304,18 @@
       bind:value={content}
       on:change={handleContentChange}
     />
+    
+    <!-- 音声入力中の表示 -->
+    {#if isListening && interimTranscript}
+      <div class="voice-input-overlay">
+        <div class="voice-input-indicator">
+          <i class="bi bi-mic-fill text-red-500 animate-pulse"></i>
+          <span class="text-sm text-neutral-600 dark:text-neutral-300">
+            {interimTranscript}
+          </span>
+        </div>
+      </div>
+    {/if}
   </div>
   
   <!-- ファイル一覧ダイアログ -->
@@ -257,5 +346,32 @@
   .editor-container {
     flex: 1;
     overflow: hidden;
+    position: relative;
+  }
+  
+  .voice-input-overlay {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 100;
+    pointer-events: none;
+  }
+  
+  .voice-input-indicator {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    background-color: rgba(255, 255, 255, 0.95);
+    border: 1px solid rgba(0, 0, 0, 0.1);
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    max-width: 400px;
+  }
+  
+  :global(.dark) .voice-input-indicator {
+    background-color: rgba(38, 38, 38, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.1);
   }
 </style>

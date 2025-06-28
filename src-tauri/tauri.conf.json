@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "TextPad ( ⇧⌘P )",
+        "title": "TextPad ( ⇧⌘' )",
         "width": 800,
         "height": 600,
         "fullscreen": false,
@@ -25,7 +25,7 @@
       "csp": null,
       "dangerousDisableAssetCspModification": true
     },
-    "macOSPrivateApi": false
+    "macOSPrivateApi": true
   },
   "bundle": {
     "active": true,
@@ -36,6 +36,11 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "macOS": {
+      "files": {
+        "../Info.plist": "Info.plist"
+      }
+    }
   }
 }

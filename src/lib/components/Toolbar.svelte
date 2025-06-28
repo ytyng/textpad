@@ -2,13 +2,18 @@
   import { createEventDispatcher } from 'svelte';
   import { get } from 'svelte/store';
   import { editorStore } from '../stores/editorStore';
+  import VoiceInputButton from './VoiceInputButton.svelte';
 
   const dispatch = createEventDispatcher<{
     newFile: void;
     openFileList: void;
     copyToClipboard: void;
     saveToMemento: void;
+    startVoiceInput: void;
+    stopVoiceInput: void;
   }>();
+  
+  let isRecording = false;
 
   function handleNewFile() {
     dispatch('newFile');
@@ -24,6 +29,16 @@
 
   function handleSaveToMemento() {
     dispatch('saveToMemento');
+  }
+
+  function handleVoiceInputStart() {
+    isRecording = true;
+    dispatch('startVoiceInput');
+  }
+  
+  function handleVoiceInputStop() {
+    isRecording = false;
+    dispatch('stopVoiceInput');
   }
 
   function handleDebug() {
@@ -106,6 +121,14 @@
       <i class="bi bi-cloud-upload text-sm"></i>
       <span class="hidden sm:inline">memento</span>
     </button>
+    
+    <div class="mx-1 w-px h-5 bg-neutral-300 dark:bg-neutral-600"></div>
+    
+    <VoiceInputButton
+      {isRecording}
+      on:start={handleVoiceInputStart}
+      on:stop={handleVoiceInputStop}
+    />
   </div>
   <div>
 

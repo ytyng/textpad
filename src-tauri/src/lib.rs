@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 
+mod speech_recognition;
+
 #[derive(Serialize, Deserialize)]
 struct MementoCreateRequest {
     title: String,
@@ -220,7 +222,19 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_http::init())
-        .invoke_handler(tauri::generate_handler![greet, create_memento_note, get_text_suggestion])
+        .invoke_handler(tauri::generate_handler![
+            greet, 
+            create_memento_note, 
+            get_text_suggestion,
+            speech_recognition::start_speech_recognition,
+            speech_recognition::stop_speech_recognition,
+            speech_recognition::is_speech_recognition_active
+        ])
+        .setup(|app| {
+            speech_recognition::init_speech_recognizer();
+            speech_recognition::set_app_handle_for_speech(app.handle().clone());
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
