@@ -12,7 +12,7 @@
     startVoiceInput: void;
     stopVoiceInput: void;
   }>();
-  
+
   let isRecording = false;
 
   function handleNewFile() {
@@ -35,7 +35,7 @@
     isRecording = true;
     dispatch('startVoiceInput');
   }
-  
+
   function handleVoiceInputStop() {
     isRecording = false;
     dispatch('stopVoiceInput');
@@ -85,7 +85,7 @@
 </script>
 
 <div class="flex items-center justify-between f-full h-8 px-2 bg-neutral-100 border-b border-neutral-300 flex-shrink-0 dark:bg-neutral-800 dark:border-neutral-600">
-  <div class="flex gap-1">
+  <div class="flex gap-1 items-center">
     <button
       class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
       on:click={handleNewFile}
@@ -121,9 +121,9 @@
       <i class="bi bi-cloud-upload text-sm"></i>
       <span class="hidden sm:inline">memento</span>
     </button>
-    
+
     <div class="mx-1 w-px h-5 bg-neutral-300 dark:bg-neutral-600"></div>
-    
+
     <VoiceInputButton
       {isRecording}
       on:start={handleVoiceInputStart}
