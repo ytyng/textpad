@@ -4,6 +4,10 @@
 
 TextPad は Tauri + SvelteKit で構築されたシンプルなテキストエディタアプリやで。
 
+### 注意
+
+このプロジェクトは、 memento との連携機能があるため、public にはしない。
+
 ## 開発履歴とトラブル対応
 
 ### Tauri パーミッション設定
@@ -105,7 +109,7 @@ TextPad のアイコンは memento (ytyng-mcp) のアイコン生成ツールを
 mcp__ytyng-mcp__get_icon_creator_url({
   "pictogram": "edit",
   "background_color": "#444444",
-  "pictogram_color": "#ffffff", 
+  "pictogram_color": "#ffffff",
   "margin_percent": 10,         // Mac アプリ表示に最適化
   "size": 512,
   "format": "png"

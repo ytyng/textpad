@@ -112,6 +112,24 @@
               履歴ボタンから過去のファイルにアクセスできます。
             </p>
           </section>
+
+          <section>
+            <h3 class="font-medium text-neutral-900 dark:text-neutral-100 mb-2">
+              <i class="bi bi-gear mr-1"></i>
+              設定ファイル
+            </h3>
+            <p class="text-xs leading-relaxed mb-2">
+              AI 機能を使用するには、<code class="px-1 bg-neutral-100 dark:bg-neutral-700 rounded">~/.textpad/config.yaml</code> に設定を記載してください：
+            </p>
+            <div class="bg-neutral-50 dark:bg-neutral-700 p-2 rounded text-xs">
+              <pre class="text-neutral-800 dark:text-neutral-200">GOOGLE_GEMINI_API_KEY: "あなたのAPIキー"
+D_YTYNG_API_TOKEN: "mementoトークン"
+AUTO_COMPLETION_ENABLED: true</pre>
+            </div>
+            <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
+              ※ Gemini API キーは <a href="#" class="text-blue-500 hover:underline">Google AI Studio</a> で取得できます
+            </p>
+          </section>
         </div>
 
         <div class="mt-6 flex justify-end">
