@@ -8,6 +8,7 @@
   import Toolbar from '$lib/components/Toolbar.svelte';
   import Snackbar from '$lib/components/Snackbar.svelte';
   import FileList from '$lib/components/FileList.svelte';
+  import HelpDialog from '$lib/components/HelpDialog.svelte';
   import { 
     editorContentStore, 
     snackbarStore, 
@@ -25,14 +26,20 @@
   let aceEditor: AceEditor;
   let content = $state('');
   let showFileList = $state(false);
+  let showHelpDialog = $state(false);
   let saveTimeoutId: number | null = null;
   let originalContent = $state(''); // ファイルから読み込んだ元の内容
   let isDirty = $state(false); // 内容が変更されたかどうか
   let isListening = $state(false);
   let interimTranscript = $state('');
+  let isLoadingLLM = $state(false); // LLM 通信中フラグ
+  let isLoadingAutoComplete = $state(false); // 自動補完通信中フラグ
   
   // ストアの状態を取得
   const snackbarState = $derived($snackbarStore);
+  
+  // 統合された通信インジケーター状態
+  const isLoading = $derived(isLoadingLLM || isLoadingAutoComplete);
   
   // 初期化
   onMount(() => {
@@ -101,6 +108,9 @@
         } else if (event.key === 'c' && event.shiftKey) {
           event.preventDefault();
           handleCopyToClipboard();
+        } else if (event.key === 'Enter') {
+          event.preventDefault();
+          handleAskLLM();
         }
       }
     };
@@ -284,6 +294,45 @@
       showSnackbar(`音声入力の停止に失敗しました: ${errorMessage}`);
     }
   }
+
+  // ヘルプダイアログを表示
+  function handleShowHelp() {
+    showHelpDialog = true;
+  }
+
+  // LLM に質問
+  async function handleAskLLM() {
+    if (isLoadingLLM) return;
+    
+    const question = content.trim();
+    if (!question) {
+      showSnackbar('質問内容を入力してください');
+      return;
+    }
+
+    try {
+      isLoadingLLM = true;
+      const answer = await invoke('ask_llm', { question });
+      
+      // 回答を Markdown 形式でエディターに追加
+      const formattedAnswer = `\n\n# 返答\n\n${answer}\n`;
+      const newContent = content + formattedAnswer;
+      content = newContent;
+      editorContentStore.set(newContent);
+      isDirty = true;
+      
+      // 自動保存をトリガー
+      handleContentChange({ detail: { value: newContent } } as CustomEvent);
+      
+      showSnackbar('AI からの回答を追加しました');
+    } catch (error) {
+      console.error('LLM question error:', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      showSnackbar(`AI への質問に失敗しました: ${errorMessage}`);
+    } finally {
+      isLoadingLLM = false;
+    }
+  }
 </script>
 
 <div class="app-container">
@@ -295,6 +344,7 @@
     on:saveToMemento={handleSaveToMemento}
     on:startVoiceInput={handleStartVoiceInput}
     on:stopVoiceInput={handleStopVoiceInput}
+    on:showHelp={handleShowHelp}
   />
   
   <!-- エディター -->
@@ -302,6 +352,7 @@
     <AceEditor
       bind:this={aceEditor}
       bind:value={content}
+      bind:isLoading={isLoadingAutoComplete}
       on:change={handleContentChange}
     />
     
@@ -316,6 +367,13 @@
         </div>
       </div>
     {/if}
+    
+    <!-- 通信インジケーター -->
+    {#if isLoading}
+      <div class="absolute right-2 bottom-2 z-10">
+        <div class="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    {/if}
   </div>
   
   <!-- ファイル一覧ダイアログ -->
@@ -325,6 +383,12 @@
     on:fileSelected={handleFileSelected}
   />
   
+  <!-- ヘルプダイアログ -->
+  <HelpDialog
+    bind:show={showHelpDialog}
+    on:close={() => showHelpDialog = false}
+  />
+
   <!-- スナックバー -->
   <Snackbar
     bind:show={snackbarState.show}

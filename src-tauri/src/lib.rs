@@ -213,6 +213,86 @@ async fn get_text_suggestion(
     }
 }
 
+#[tauri::command]
+async fn ask_llm(
+    question: String,
+) -> Result<String, String> {
+    // 設定ファイルから API キーを取得
+    println!("Loading config for LLM question...");
+    let config = load_config()?;
+    println!("Config loaded successfully");
+
+    let api_key = config.google_gemini_api_key
+        .ok_or("GOOGLE_GEMINI_API_KEY not found in config file")?;
+    println!("API key found");
+
+    let client = reqwest::Client::new();
+    let api_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent";
+
+    // LLM への質問プロンプト
+    let prompt = format!("以下の質問に日本語で丁寧に回答してください。\n\n質問: {}", question.trim());
+
+    let request_body = GeminiRequest {
+        contents: vec![GeminiContent {
+            parts: vec![GeminiPart {
+                text: prompt,
+            }],
+        }],
+        generation_config: Some(GeminiGenerationConfig {
+            temperature: 0.7,
+            max_output_tokens: 1000,
+        }),
+    };
+
+    println!("Sending question to Gemini API...");
+    let response = client
+        .post(&format!("{}?key={}", api_url, api_key))
+        .header("Content-Type", "application/json")
+        .json(&request_body)
+        .send()
+        .await
+        .map_err(|e| {
+            let error_msg = format!("Network error: {}", e);
+            println!("Network error: {}", error_msg);
+            error_msg
+        })?;
+
+    println!("Response status: {}", response.status());
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let error_text = response.text().await.unwrap_or_else(|_| "Unknown error".to_string());
+        let error_msg = format!("Gemini API error {}: {}", status, error_text);
+        println!("{}", error_msg);
+        return Err(error_msg);
+    }
+
+    let gemini_response: GeminiResponse = response
+        .json()
+        .await
+        .map_err(|e| {
+            let error_msg = format!("Failed to parse response: {}", e);
+            println!("{}", error_msg);
+            error_msg
+        })?;
+
+    if let Some(candidate) = gemini_response.candidates.first() {
+        if let Some(part) = candidate.content.parts.first() {
+            let answer = part.text.trim().to_string();
+            println!("Generated answer: {}", answer);
+            Ok(answer)
+        } else {
+            let error_msg = "No text found in response".to_string();
+            println!("{}", error_msg);
+            Err(error_msg)
+        }
+    } else {
+        let error_msg = "No candidates found in response".to_string();
+        println!("{}", error_msg);
+        Err(error_msg)
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -226,6 +306,7 @@ pub fn run() {
             greet, 
             create_memento_note, 
             get_text_suggestion,
+            ask_llm,
             speech_recognition::start_speech_recognition,
             speech_recognition::stop_speech_recognition,
             speech_recognition::is_speech_recognition_active

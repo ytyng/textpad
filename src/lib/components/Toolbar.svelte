@@ -11,6 +11,7 @@
     saveToMemento: void;
     startVoiceInput: void;
     stopVoiceInput: void;
+    showHelp: void;
   }>();
 
   let isRecording = false;
@@ -39,6 +40,10 @@
   function handleVoiceInputStop() {
     isRecording = false;
     dispatch('stopVoiceInput');
+  }
+
+  function handleShowHelp() {
+    dispatch('showHelp');
   }
 
   function handleDebug() {
@@ -130,7 +135,15 @@
       on:stop={handleVoiceInputStop}
     />
   </div>
-  <div>
+  <div class="flex gap-1 items-center">
+    <button
+      class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
+      on:click={handleShowHelp}
+      title="ヘルプ"
+    >
+      <i class="bi bi-question-circle text-sm"></i>
+      <span class="hidden sm:inline">ヘルプ</span>
+    </button>
 
     <button
       class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"

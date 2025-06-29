@@ -14,6 +14,7 @@
 
   export let value: string = '';
   export let readonly: boolean = false;
+  export let isLoading: boolean = false; // ローディング状態を公開
 
   const dispatch = createEventDispatcher<{
     change: { value: string };
@@ -47,6 +48,7 @@
     console.log('Requesting suggestion for text:', text.substring(text.length - 50));
 
     try {
+      isLoading = true; // ローディング開始
       editor.removeGhostText();
       const suggestion = await invoke<string>('get_text_suggestion', {
         text: text
@@ -65,6 +67,8 @@
       }
     } catch (error) {
       console.error('Failed to get suggestion:', error);
+    } finally {
+      isLoading = false; // ローディング終了
     }
   }
 
