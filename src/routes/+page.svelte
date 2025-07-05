@@ -556,7 +556,7 @@
           }
           
           // Gemini TTS で音声を生成・再生（Rust側で処理）
-          const voice = lang === 'ja' ? 'Kore' : 'Zephyr'; // 日本語には Kore、英語には Zephyr を使用
+          const voice = lang === 'ja' ? 'Kore' : 'Sonder'; // 日本語には Kore、英語には Sonder を使用
           
           console.log(`Generating and playing Gemini TTS for section ${i + 1}...`);
           

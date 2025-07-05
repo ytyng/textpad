@@ -434,10 +434,21 @@ async fn generate_speech_gemini(
     voice: Option<String>,
 ) -> Result<(), String> {
     let text_trimmed = text.trim();
-    let voice_name = voice.unwrap_or_else(|| "Kore".to_string());
     
-    // 読み上げ用のプロンプトを作成（ゆっくり明瞭に読むよう指示）
-    let speech_prompt = format!("以下のテキストをゆっくりと明瞭に、聞き取りやすい速度で読み上げてください。一つ一つの言葉を丁寧に発音してください。\n\n{}", text_trimmed);
+    // 言語を検出してプロンプトと音声を決定
+    let detected_lang = detect_language(text_trimmed);
+    let voice_name = voice.unwrap_or_else(|| {
+        if detected_lang == "ja" {
+            "Kore".to_string()      // 日本語デフォルト
+        } else {
+            "Sonder".to_string()    // 英語デフォルト
+        }
+    });
+    let speech_prompt = if detected_lang == "ja" {
+        format!("以下の日本語テキストをゆっくりと明瞭に、聞き取りやすい速度で読み上げてください。一つ一つの言葉を丁寧に発音してください。\n\n{}", text_trimmed)
+    } else {
+        format!("Please read the following English text slowly and clearly at an easy-to-understand pace. Pronounce each word carefully.\n\n{}", text_trimmed)
+    };
     
     // キャッシュキーを生成（プロンプト + 音声名）
     let cache_key = format!("{}:{}", speech_prompt, voice_name);
