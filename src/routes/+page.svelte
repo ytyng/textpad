@@ -134,6 +134,11 @@
     // 変更状態を追跡
     isDirty = content !== originalContent;
     
+    // テキスト変更時にオーディオキャッシュをクリア
+    invoke('clear_audio_cache').catch((error) => {
+      console.log('Failed to clear audio cache:', error);
+    });
+    
     // デバウンス処理で自動保存
     if (saveTimeoutId) {
       clearTimeout(saveTimeoutId);
@@ -476,7 +481,7 @@
         }
         
         // 読み上げ設定
-        utterance.rate = 0.9;
+        utterance.rate = 0.6;
         utterance.pitch = 1.0;
         utterance.volume = 1.0;
         

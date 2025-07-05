@@ -2,11 +2,16 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Cursor;
 use regex::Regex;
+use std::collections::HashMap;
+use std::sync::Mutex;
 
 mod speech_recognition;
 
 // 共通の HTTP クライアント（再利用可能）
 static HTTP_CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+
+// Gemini TTS オーディオキャッシュ
+static AUDIO_CACHE: std::sync::OnceLock<Mutex<HashMap<String, Vec<u8>>>> = std::sync::OnceLock::new();
 
 fn get_http_client() -> &'static reqwest::Client {
     HTTP_CLIENT.get_or_init(|| {
@@ -14,6 +19,12 @@ fn get_http_client() -> &'static reqwest::Client {
             .timeout(std::time::Duration::from_secs(60))
             .build()
             .expect("Failed to create HTTP client")
+    })
+}
+
+fn get_audio_cache() -> &'static Mutex<HashMap<String, Vec<u8>>> {
+    AUDIO_CACHE.get_or_init(|| {
+        Mutex::new(HashMap::new())
     })
 }
 
@@ -388,6 +399,23 @@ fn group_sections_by_language(sections: Vec<String>) -> Vec<(String, String)> {
 }
 
 #[tauri::command]
+fn clear_audio_cache() -> Result<(), String> {
+    let cache = get_audio_cache();
+    match cache.lock() {
+        Ok(mut cache_map) => {
+            cache_map.clear();
+            println!("Audio cache cleared");
+            Ok(())
+        }
+        Err(e) => {
+            let error_msg = format!("Failed to clear audio cache: {}", e);
+            eprintln!("{}", error_msg);
+            Err(error_msg)
+        }
+    }
+}
+
+#[tauri::command]
 async fn read_text_aloud(
     text: String,
 ) -> Result<Vec<(String, String)>, String> {
@@ -405,116 +433,169 @@ async fn generate_speech_gemini(
     text: String,
     voice: Option<String>,
 ) -> Result<(), String> {
-    // 設定ファイルから API キーを取得
-    let config = load_config()?;
-    let api_key = config.google_gemini_api_key
-        .ok_or("GOOGLE_GEMINI_API_KEY not found in config file")?;
-
-    let client = get_http_client();
-    let api_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent";
-
-    // Gemini TTS リクエストボディ
+    let text_trimmed = text.trim();
     let voice_name = voice.unwrap_or_else(|| "Kore".to_string());
-    let request_body = serde_json::json!({
-        "contents": [{
-            "role": "user",
-            "parts": [{
-                "text": text.trim()
-            }]
-        }],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {
-                        "voiceName": voice_name
+    
+    // キャッシュキーを生成（テキスト + 音声名）
+    let cache_key = format!("{}:{}", text_trimmed, voice_name);
+    
+    // キャッシュから既存のオーディオデータを確認
+    let cache = get_audio_cache();
+    let cached_audio = {
+        match cache.lock() {
+            Ok(cache_map) => cache_map.get(&cache_key).cloned(),
+            Err(e) => {
+                eprintln!("Failed to access audio cache: {}", e);
+                None
+            }
+        }
+    };
+    
+    let wav_data = if let Some(cached_data) = cached_audio {
+        println!("Using cached audio for: {}", text_trimmed);
+        cached_data
+    } else {
+        println!("Generating new audio for: {}", text_trimmed);
+        
+        // 設定ファイルから API キーを取得
+        let config = load_config()?;
+        let api_key = config.google_gemini_api_key
+            .ok_or("GOOGLE_GEMINI_API_KEY not found in config file")?;
+
+        let client = get_http_client();
+        let api_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent";
+
+        // Gemini TTS リクエストボディ
+        let request_body = serde_json::json!({
+            "contents": [{
+                "role": "user",
+                "parts": [{
+                    "text": text_trimmed
+                }]
+            }],
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                "speechConfig": {
+                    "voiceConfig": {
+                        "prebuiltVoiceConfig": {
+                            "voiceName": voice_name
+                        }
                     }
                 }
             }
-        }
-    });
+        });
 
-    let response = client
-        .post(api_url)
-        .header("Content-Type", "application/json")
-        .header("x-goog-api-key", api_key)
-        .json(&request_body)
-        .send()
-        .await
-        .map_err(|e| {
-            eprintln!("Gemini TTS network error: {}", e);
-            format!("Network error: {}", e)
-        })?;
+        let response = client
+            .post(api_url)
+            .header("Content-Type", "application/json")
+            .header("x-goog-api-key", api_key)
+            .json(&request_body)
+            .send()
+            .await
+            .map_err(|e| {
+                eprintln!("Gemini TTS network error: {}", e);
+                format!("Network error: {}", e)
+            })?;
 
-    if !response.status().is_success() {
-        let status = response.status();
-        let error_text = response.text().await.unwrap_or_else(|_| "Unknown error".to_string());
-        let error_msg = format!("Gemini API error {}: {}", status, error_text);
-        eprintln!("{}", error_msg);
-        return Err(error_msg);
-    }
-
-    // レスポンスを JSON として解析
-    let response_json: serde_json::Value = response
-        .json()
-        .await
-        .map_err(|e| {
-            let error_msg = format!("Failed to parse response: {}", e);
+        if !response.status().is_success() {
+            let status = response.status();
+            let error_text = response.text().await.unwrap_or_else(|_| "Unknown error".to_string());
+            let error_msg = format!("Gemini API error {}: {}", status, error_text);
             eprintln!("{}", error_msg);
-            error_msg
-        })?;
+            return Err(error_msg);
+        }
 
-    // 音声データを取得（base64エンコードされている）
-    let audio_data = response_json
-        .get("candidates")
-        .and_then(|c| c.get(0))
-        .and_then(|c| c.get("content"))
-        .and_then(|c| c.get("parts"))
-        .and_then(|p| p.get(0))
-        .and_then(|p| p.get("inlineData"))
-        .and_then(|i| i.get("data"))
-        .and_then(|d| d.as_str())
-        .ok_or("No audio data found in response")?;
+        // レスポンスを JSON として解析
+        let response_json: serde_json::Value = response
+            .json()
+            .await
+            .map_err(|e| {
+                let error_msg = format!("Failed to parse response: {}", e);
+                eprintln!("{}", error_msg);
+                error_msg
+            })?;
 
-    // Base64デコードして生のPCMデータを取得
-    use base64::Engine;
-    let pcm_bytes = base64::engine::general_purpose::STANDARD.decode(audio_data)
-        .map_err(|e| format!("Failed to decode base64 audio data: {}", e))?;
+        // 音声データを取得（base64エンコードされている）
+        let audio_data = response_json
+            .get("candidates")
+            .and_then(|c| c.get(0))
+            .and_then(|c| c.get("content"))
+            .and_then(|c| c.get("parts"))
+            .and_then(|p| p.get(0))
+            .and_then(|p| p.get("inlineData"))
+            .and_then(|i| i.get("data"))
+            .and_then(|d| d.as_str())
+            .ok_or("No audio data found in response")?;
 
-    // PCMバイト列をi16サンプルに変換（リトルエンディアン）
-    let mut pcm_samples = Vec::new();
-    for chunk in pcm_bytes.chunks_exact(2) {
-        let sample = i16::from_le_bytes([chunk[0], chunk[1]]);
-        pcm_samples.push(sample);
-    }
+        // Base64デコードして生のPCMデータを取得
+        use base64::Engine;
+        let pcm_bytes = base64::engine::general_purpose::STANDARD.decode(audio_data)
+            .map_err(|e| format!("Failed to decode base64 audio data: {}", e))?;
 
-    // WAV スペックを設定（Gemini API は 24kHz、16-bit、モノラル）
-    let spec = hound::WavSpec {
-        channels: 1,          // モノラル
-        sample_rate: 24000,   // 24kHz
-        bits_per_sample: 16,  // 16-bit
-        sample_format: hound::SampleFormat::Int,
-    };
+        // PCMバイト列をi16サンプルに変換（リトルエンディアン）
+        let mut pcm_samples = Vec::new();
+        for chunk in pcm_bytes.chunks_exact(2) {
+            let sample = i16::from_le_bytes([chunk[0], chunk[1]]);
+            pcm_samples.push(sample);
+        }
 
-    // メモリ上でWAVファイルを作成
-    let mut wav_buffer = Cursor::new(Vec::new());
-    {
-        let mut writer = hound::WavWriter::new(&mut wav_buffer, spec)
-            .map_err(|e| format!("Failed to create WAV writer: {}", e))?;
+        // 速度を0.6倍にするため、サンプル間に補間データを挿入
+        let mut slow_samples = Vec::new();
+        for i in 0..pcm_samples.len() {
+            slow_samples.push(pcm_samples[i]);
+            
+            // 次のサンプルとの間に補間サンプルを追加（0.6倍の逆数 ≈ 1.67倍の長さ）
+            if i < pcm_samples.len() - 1 {
+                let current = pcm_samples[i] as f32;
+                let next = pcm_samples[i + 1] as f32;
+                
+                // 線形補間で中間値を生成
+                let interpolated = (current * 0.7 + next * 0.3) as i16;
+                slow_samples.push(interpolated);
+            }
+        }
+
+        // WAV スペックを設定（Gemini API は 24kHz、16-bit、モノラル）
+        let spec = hound::WavSpec {
+            channels: 1,          // モノラル
+            sample_rate: 24000,   // 24kHz
+            bits_per_sample: 16,  // 16-bit
+            sample_format: hound::SampleFormat::Int,
+        };
+
+        // メモリ上でWAVファイルを作成
+        let mut wav_buffer = Cursor::new(Vec::new());
+        {
+            let mut writer = hound::WavWriter::new(&mut wav_buffer, spec)
+                .map_err(|e| format!("Failed to create WAV writer: {}", e))?;
+            
+            // 速度調整されたPCMサンプルを書き込み
+            for sample in slow_samples {
+                writer.write_sample(sample)
+                    .map_err(|e| format!("Failed to write sample: {}", e))?;
+            }
+            
+            // WAVファイルを完成させる
+            writer.finalize()
+                .map_err(|e| format!("Failed to finalize WAV file: {}", e))?;
+        }
+
+        // WAVデータを取得してキャッシュに保存
+        let wav_data = wav_buffer.into_inner();
         
-        // PCMサンプルを書き込み
-        for sample in pcm_samples {
-            writer.write_sample(sample)
-                .map_err(|e| format!("Failed to write sample: {}", e))?;
+        // キャッシュに保存
+        match cache.lock() {
+            Ok(mut cache_map) => {
+                cache_map.insert(cache_key, wav_data.clone());
+                println!("Audio cached for: {}", text_trimmed);
+            }
+            Err(e) => {
+                eprintln!("Failed to cache audio: {}", e);
+            }
         }
         
-        // WAVファイルを完成させる
-        writer.finalize()
-            .map_err(|e| format!("Failed to finalize WAV file: {}", e))?;
-    }
-
-    // WAVデータを取得
-    let wav_data = wav_buffer.into_inner();
+        wav_data
+    };
 
     // 別スレッドで音声を再生（非ブロッキング）
     std::thread::spawn(move || {
@@ -577,6 +658,7 @@ pub fn run() {
             translate_text,
             read_text_aloud,
             generate_speech_gemini,
+            clear_audio_cache,
             speech_recognition::start_speech_recognition,
             speech_recognition::stop_speech_recognition,
             speech_recognition::is_speech_recognition_active
