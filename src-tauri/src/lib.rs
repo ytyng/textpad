@@ -436,8 +436,11 @@ async fn generate_speech_gemini(
     let text_trimmed = text.trim();
     let voice_name = voice.unwrap_or_else(|| "Kore".to_string());
     
-    // キャッシュキーを生成（テキスト + 音声名）
-    let cache_key = format!("{}:{}", text_trimmed, voice_name);
+    // 読み上げ用のプロンプトを作成（ゆっくり明瞭に読むよう指示）
+    let speech_prompt = format!("以下のテキストをゆっくりと明瞭に、聞き取りやすい速度で読み上げてください。一つ一つの言葉を丁寧に発音してください。\n\n{}", text_trimmed);
+    
+    // キャッシュキーを生成（プロンプト + 音声名）
+    let cache_key = format!("{}:{}", speech_prompt, voice_name);
     
     // キャッシュから既存のオーディオデータを確認
     let cache = get_audio_cache();
@@ -470,7 +473,7 @@ async fn generate_speech_gemini(
             "contents": [{
                 "role": "user",
                 "parts": [{
-                    "text": text_trimmed
+                    "text": speech_prompt
                 }]
             }],
             "generationConfig": {
@@ -539,22 +542,6 @@ async fn generate_speech_gemini(
             pcm_samples.push(sample);
         }
 
-        // 速度を0.6倍にするため、サンプル間に補間データを挿入
-        let mut slow_samples = Vec::new();
-        for i in 0..pcm_samples.len() {
-            slow_samples.push(pcm_samples[i]);
-            
-            // 次のサンプルとの間に補間サンプルを追加（0.6倍の逆数 ≈ 1.67倍の長さ）
-            if i < pcm_samples.len() - 1 {
-                let current = pcm_samples[i] as f32;
-                let next = pcm_samples[i + 1] as f32;
-                
-                // 線形補間で中間値を生成
-                let interpolated = (current * 0.7 + next * 0.3) as i16;
-                slow_samples.push(interpolated);
-            }
-        }
-
         // WAV スペックを設定（Gemini API は 24kHz、16-bit、モノラル）
         let spec = hound::WavSpec {
             channels: 1,          // モノラル
@@ -569,8 +556,8 @@ async fn generate_speech_gemini(
             let mut writer = hound::WavWriter::new(&mut wav_buffer, spec)
                 .map_err(|e| format!("Failed to create WAV writer: {}", e))?;
             
-            // 速度調整されたPCMサンプルを書き込み
-            for sample in slow_samples {
+            // PCMサンプルを書き込み
+            for sample in pcm_samples {
                 writer.write_sample(sample)
                     .map_err(|e| format!("Failed to write sample: {}", e))?;
             }
