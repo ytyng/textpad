@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createEventDispatcher } from 'svelte';
+  import { createEventDispatcher, onMount, onDestroy } from 'svelte';
   import { get } from 'svelte/store';
   import { editorStore } from '../stores/editorStore';
   import VoiceInputButton from './VoiceInputButton.svelte';
@@ -11,10 +11,21 @@
     saveToMemento: void;
     startVoiceInput: void;
     stopVoiceInput: void;
+    translate: void;
+    readAloud: { method: 'browser' | 'gemini' };
     showHelp: void;
   }>();
 
-  let isRecording = false;
+  let isRecording = $state(false);
+  
+  interface Props {
+    isReadingAloud?: boolean;
+  }
+  
+  let { isReadingAloud = false }: Props = $props();
+  
+  let showReadAloudMenu = $state(false);
+  let readAloudButtonRef: HTMLButtonElement;
 
   function handleNewFile() {
     dispatch('newFile');
@@ -42,51 +53,50 @@
     dispatch('stopVoiceInput');
   }
 
+  function handleTranslate() {
+    dispatch('translate');
+  }
+
+  function handleReadAloud(method: 'browser' | 'gemini' = 'browser') {
+    dispatch('readAloud', { method });
+    showReadAloudMenu = false;
+  }
+
+  function handleReadAloudClick() {
+    if (isReadingAloud) {
+      // 読み上げ中なら停止
+      handleReadAloud();
+    } else {
+      // デフォルトはブラウザ API
+      handleReadAloud('browser');
+    }
+  }
+
+  function handleReadAloudContextMenu(event: MouseEvent) {
+    event.preventDefault();
+    if (!isReadingAloud) {
+      showReadAloudMenu = !showReadAloudMenu;
+    }
+  }
+
+  function handleClickOutside(event: MouseEvent) {
+    if (readAloudButtonRef && !readAloudButtonRef.contains(event.target as Node)) {
+      showReadAloudMenu = false;
+    }
+  }
+
   function handleShowHelp() {
     dispatch('showHelp');
   }
 
-  function handleDebug() {
-    console.log('Debug button clicked');
+  onMount(() => {
+    document.addEventListener('click', handleClickOutside);
+  });
 
-    // get() を使って一回だけエディターインスタンスを取得
-    const aceEditorInstance = get(editorStore);
-    if(!aceEditorInstance) {
-      console.warn('ACE Editor instance is not available');
-      return;
-    }
+  onDestroy(() => {
+    document.removeEventListener('click', handleClickOutside);
+  });
 
-    console.log('=== ACE Editor Debug Info ===');
-    console.log('ACE Editor Instance:', aceEditorInstance);
-    console.log('Editor content:', aceEditorInstance.getValue());
-    console.log('Editor session:', aceEditorInstance.getSession());
-    console.log('Cursor position:', aceEditorInstance.getCursorPosition());
-    console.log('Selection range:', aceEditorInstance.getSelectionRange());
-    console.log('Editor renderer:', aceEditorInstance.renderer);
-    console.log('Editor options:', {
-      fontSize: aceEditorInstance.getOption('fontSize'),
-      fontFamily: aceEditorInstance.getOption('fontFamily'),
-      wrap: aceEditorInstance.getOption('wrap')
-    });
-
-    // サジェスト機能のデバッグ
-    const suggestionElements = document.querySelectorAll('.textpad-suggestion');
-    console.log('Suggestion elements in DOM:', suggestionElements);
-
-    // ゴーストテキストのテスト
-    const currentPosition = aceEditorInstance.getCursorPosition();
-    console.log('Current cursor position:', currentPosition);
-
-    // ゴーストテキスト機能があるかチェック
-    aceEditorInstance.setGhostText('🐛 Debug Mode\nテストゴーストテキスト\n改行も表示されるかな？', currentPosition);
-    console.log('Ghost text set successfully');
-
-    setTimeout(() => {
-      aceEditorInstance.removeGhostText();
-      console.log('Ghost text cleared');
-    }, 3000);
-
-  }
 </script>
 
 <div class="flex items-center justify-between f-full h-8 px-2 bg-neutral-100 border-b border-neutral-300 flex-shrink-0 dark:bg-neutral-800 dark:border-neutral-600">
@@ -134,6 +144,61 @@
       on:start={handleVoiceInputStart}
       on:stop={handleVoiceInputStop}
     />
+
+    <button
+      class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
+      on:click={handleTranslate}
+      title="翻訳"
+      data-annotate="button-translate"
+    >
+      <i class="bi bi-translate text-sm"></i>
+      <span class="hidden sm:inline">翻訳</span>
+    </button>
+
+    <div class="relative">
+      <button
+        bind:this={readAloudButtonRef}
+        class="flex items-center gap-1 px-2.5 py-1 text-sm rounded transition-colors"
+        class:text-neutral-700={!isReadingAloud}
+        class:hover:bg-neutral-200={!isReadingAloud}
+        class:active:bg-neutral-300={!isReadingAloud}
+        class:dark:text-neutral-300={!isReadingAloud}
+        class:dark:hover:bg-neutral-700={!isReadingAloud}
+        class:dark:active:bg-neutral-600={!isReadingAloud}
+        class:text-red-600={isReadingAloud}
+        class:bg-red-50={isReadingAloud}
+        class:hover:bg-red-100={isReadingAloud}
+        class:dark:text-red-400={isReadingAloud}
+        class:dark:bg-red-900={isReadingAloud}
+        class:dark:hover:bg-red-800={isReadingAloud}
+        on:click={handleReadAloudClick}
+        on:contextmenu={handleReadAloudContextMenu}
+        title={isReadingAloud ? "読み上げ停止" : "読み上げ（右クリックで方式選択）"}
+        data-annotate="button-read-aloud"
+      >
+        <i class="bi {isReadingAloud ? 'bi-stop-fill' : 'bi-volume-up'} text-sm"></i>
+        <span class="hidden sm:inline">{isReadingAloud ? "停止" : "読み上げ"}</span>
+      </button>
+
+      {#if showReadAloudMenu && !isReadingAloud}
+        <div class="absolute top-full left-0 mt-1 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-600 rounded shadow-lg z-50 min-w-max">
+          <button
+            class="flex items-center gap-2 px-3 py-2 text-sm text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 w-full text-left"
+            on:click={() => handleReadAloud('browser')}
+          >
+            <i class="bi bi-browser-edge text-sm"></i>
+            ブラウザ音声
+          </button>
+          <button
+            class="flex items-center gap-2 px-3 py-2 text-sm text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 w-full text-left"
+            on:click={() => handleReadAloud('gemini')}
+          >
+            <i class="bi bi-stars text-sm"></i>
+            Gemini TTS
+          </button>
+        </div>
+      {/if}
+    </div>
   </div>
   <div class="flex gap-1 items-center">
     <button
@@ -143,15 +208,6 @@
     >
       <i class="bi bi-question-circle text-sm"></i>
       <span class="hidden sm:inline">ヘルプ</span>
-    </button>
-
-    <button
-      class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
-      on:click={handleDebug}
-      title="Debug"
-    >
-      <i class="bi bi-bug text-sm"></i>
-      <span class="hidden sm:inline">Debug</span>
     </button>
   </div>
 </div>

@@ -57,7 +57,7 @@ npm run tauri build
 # memento API トークン
 D_YTYNG_API_TOKEN: "あなたのトークン"
 
-# Google Gemini API キー（AI サジェスト機能用）
+# Google Gemini API キー（AI サジェスト・翻訳・TTS機能用）
 GOOGLE_GEMINI_API_KEY: "あなたのGemini APIキー"
 
 # 自動補完機能の有効/無効（デフォルト: true）
@@ -72,11 +72,20 @@ AUTO_COMPLETION_ENABLED: true
   - Tab キーでサジェスト採用
   - サジェストは半透明で5秒間表示
   - **AUTO_COMPLETION_ENABLED: false** でも Option + Enter で手動補完可能
+- **翻訳機能**: 日本語⇔英語の自動翻訳
+  - 文節ごとに分割して翻訳
+  - 元のテキストと翻訳文を並べて表示
+- **読み上げ機能**: 2つの方式を選択可能
+  - **ブラウザ音声**: Web Speech API を使用
+  - **Gemini TTS**: Gemini 2.5 Flash TTS API を使用（高品質）
+  - 言語自動判定で適切な音声を選択
+  - 文節ごとに分割して連続再生
 
 **実装場所**:
 - 設定読み込み: `src/lib/utils/configUtils.ts`
 - AI サジェスト: `src/lib/components/AceEditor.svelte`
-- Gemini API 呼び出し: `src-tauri/src/lib.rs`
+- 翻訳・TTS: `src-tauri/src/lib.rs`
+- UI コントロール: `src/lib/components/Toolbar.svelte`
 
 ### AI 支援での注意点
 
@@ -138,15 +147,38 @@ iconutil -c icns /tmp/icon.iconset -o src-tauri/icons/icon.icns
 - **margin_percent**: `10` (Mac での表示に最適化)
 - **size**: `512` (ベースサイズ)
 
+### 最新機能 (v1.2.0)
+
+#### 🎵 読み上げ機能 (TTS)
+- **ブラウザ音声**: 標準の Web Speech API
+- **Gemini TTS**: 高品質な AI 音声合成
+  - 日本語: Kore 音声、英語: Zephyr 音声
+  - 24kHz/16-bit の高音質
+  - Rust 側で直接再生（ファイル保存不要）
+- **言語自動判定**: 日本語・英語の混在テキストに対応
+- **文節分割**: 改行2つで区切って連続再生
+
+#### 🌐 翻訳機能
+- **双方向翻訳**: 日本語⇔英語
+- **文節保持**: 元の構造を維持
+- **並列表示**: 原文と翻訳文を交互に配置
+
+#### 🎤 音声入力機能
+- **リアルタイム認識**: macOS の Speech Recognition 使用
+- **自動追記**: エディタに直接挿入
+
+#### 🔧 技術的改善
+- **セキュリティ強化**: API キーの URL 露出を防止
+- **パフォーマンス最適化**: HTTP クライアント共通化
+- **エラーハンドリング**: 統一されたエラー処理
+
 ### 今後の改善案
 
 - [ ] キーボードショートカットの拡充
 - [ ] ファイル検索機能
 - [ ] 複数タブ対応
 - [ ] 設定画面の追加
+- [ ] 音声読み上げの停止機能
+- [ ] より多くの言語への対応
 
 ---
-
-🤖 Generated with [Claude Code](https://claude.ai/code)
-
-Co-Authored-By: Claude <noreply@anthropic.com>

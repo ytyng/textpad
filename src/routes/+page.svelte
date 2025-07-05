@@ -34,12 +34,15 @@
   let interimTranscript = $state('');
   let isLoadingLLM = $state(false); // LLM 通信中フラグ
   let isLoadingAutoComplete = $state(false); // 自動補完通信中フラグ
+  let isLoadingTranslate = $state(false); // 翻訳通信中フラグ
+  let isLoadingReadAloud = $state(false); // 読み上げ通信中フラグ
+  let isReadingAloud = $state(false); // 読み上げ実行中フラグ
   
   // ストアの状態を取得
   const snackbarState = $derived($snackbarStore);
   
   // 統合された通信インジケーター状態
-  const isLoading = $derived(isLoadingLLM || isLoadingAutoComplete);
+  const isLoading = $derived(isLoadingLLM || isLoadingAutoComplete || isLoadingTranslate || isLoadingReadAloud);
   
   // 初期化
   onMount(() => {
@@ -59,7 +62,7 @@
       showSnackbar('ファイルの読み込みに失敗しました');
     });
     
-    // Tauri のイベントリスナーを設定（音声認識結果受信用）
+    // 音声認識結果のイベントリスナー
     listen('speech-recognition-result', (event) => {
       const result = event.payload as { text: string; is_final: boolean };
       
@@ -83,20 +86,18 @@
     });
     
     listen('speech-recognition-started', () => {
-      console.log('音声認識が開始されました');
+      // 音声認識開始時の処理（必要に応じて）
     });
     
     listen('speech-recognition-stopped', () => {
-      console.log('音声認識が停止されました');
       isListening = false;
       interimTranscript = '';
     });
     
     listen('speech-recognition-error', (event) => {
-      const error = event.payload as { error: string };
-      console.error('音声認識エラー:', error.error);
       isListening = false;
       interimTranscript = '';
+      showSnackbar('音声認識でエラーが発生しました');
     });
     
     // キーボードショートカットの設定
@@ -190,12 +191,9 @@
   // クリップボードにコピー
   async function handleCopyToClipboard() {
     try {
-      console.log('クリップボードコピーを開始:', content);
       await writeText(content);
-      console.log('クリップボードコピー成功');
       showSnackbar('クリップボードにコピーしました');
     } catch (error) {
-      console.error('クリップボードコピーエラー:', error);
       const errorMessage = error instanceof Error ? error.message : String(error);
       showSnackbar(`クリップボードへのコピーに失敗しました: ${errorMessage}`);
     }
@@ -206,9 +204,7 @@
     try {
       const mementoUrl = `https://memento.ytyng.com/?n=${noteId}&g=47`;
       await open(mementoUrl);
-      console.log('memento を開きました:', mementoUrl);
     } catch (error) {
-      console.error('memento URL を開くのに失敗しました:', error);
       showSnackbar('ブラウザで memento を開くのに失敗しました');
     }
   }
@@ -244,7 +240,6 @@
         showSnackbar(result.error || 'memento への保存に失敗しました');
       }
     } catch (error) {
-      console.error('memento save error:', error);
       showSnackbar('memento への保存中にエラーが発生しました');
     }
   }
@@ -271,9 +266,8 @@
     try {
       await invoke('start_speech_recognition');
       isListening = true;
-      showSnackbar('音声入力を開始しました 🎤');
+      showSnackbar('音声入力を開始しました');
     } catch (error) {
-      console.error('音声認識の開始に失敗:', error);
       const errorMessage = error instanceof Error ? error.message : String(error);
       showSnackbar(`音声入力の開始に失敗しました: ${errorMessage}`);
     }
@@ -289,7 +283,6 @@
       interimTranscript = '';
       showSnackbar('音声入力を停止しました');
     } catch (error) {
-      console.error('音声認識の停止に失敗:', error);
       const errorMessage = error instanceof Error ? error.message : String(error);
       showSnackbar(`音声入力の停止に失敗しました: ${errorMessage}`);
     }
@@ -326,11 +319,265 @@
       
       showSnackbar('AI からの回答を追加しました');
     } catch (error) {
-      console.error('LLM question error:', error);
       const errorMessage = error instanceof Error ? error.message : String(error);
       showSnackbar(`AI への質問に失敗しました: ${errorMessage}`);
     } finally {
       isLoadingLLM = false;
+    }
+  }
+
+  // 翻訳機能
+  async function handleTranslate() {
+    if (isLoadingTranslate) return;
+    
+    const text = content.trim();
+    if (!text) {
+      showSnackbar('翻訳する内容を入力してください');
+      return;
+    }
+
+    try {
+      isLoadingTranslate = true;
+      const translatedText = await invoke('translate_text', { text });
+      
+      // 翻訳結果をエディターに設定
+      content = translatedText;
+      editorContentStore.set(translatedText);
+      isDirty = true;
+      
+      // 自動保存をトリガー
+      handleContentChange({ detail: { value: translatedText } } as CustomEvent);
+      
+      showSnackbar('翻訳が完了しました');
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      showSnackbar(`翻訳に失敗しました: ${errorMessage}`);
+    } finally {
+      isLoadingTranslate = false;
+    }
+  }
+
+  // 読み上げ停止機能
+  function stopReadAloud() {
+    speechSynthesis.cancel();
+    isReadingAloud = false;
+    isLoadingReadAloud = false;
+    showSnackbar('読み上げを停止しました');
+  }
+
+  // 読み上げ機能
+  async function handleReadAloud(event: CustomEvent<{ method: 'browser' | 'gemini' }>) {
+    const method = event.detail.method;
+    
+    // 読み上げ中なら停止
+    if (isReadingAloud) {
+      stopReadAloud();
+      return;
+    }
+    
+    if (isLoadingReadAloud) return;
+    
+    const text = content.trim();
+    if (!text) {
+      showSnackbar('読み上げる内容を入力してください');
+      return;
+    }
+
+    try {
+      isLoadingReadAloud = true;
+      isReadingAloud = true;
+      
+      // 音声の読み込みを待つ
+      await new Promise<void>((resolve) => {
+        let voices = speechSynthesis.getVoices();
+        if (voices.length > 0) {
+          resolve();
+        } else {
+          speechSynthesis.onvoiceschanged = () => {
+            voices = speechSynthesis.getVoices();
+            if (voices.length > 0) {
+              resolve();
+            }
+          };
+          // 5秒経っても読み込めない場合は諦める
+          setTimeout(() => resolve(), 5000);
+        }
+      });
+      
+      // Rust 側で文節ごとに言語判定してグループ化
+      const groupedSections = await invoke('read_text_aloud', { text }) as Array<[string, string]>;
+      
+      if (groupedSections.length === 0) {
+        showSnackbar('読み上げる内容がありません');
+        return;
+      }
+
+      if (method === 'browser') {
+        await handleBrowserReadAloud(groupedSections);
+      } else if (method === 'gemini') {
+        await handleGeminiReadAloud(groupedSections);
+      }
+      
+      if (isReadingAloud) {
+        showSnackbar('読み上げが完了しました');
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      showSnackbar(`読み上げに失敗しました: ${errorMessage}`);
+    } finally {
+      isLoadingReadAloud = false;
+      isReadingAloud = false;
+    }
+  }
+
+  // ブラウザ API による読み上げ
+  async function handleBrowserReadAloud(groupedSections: Array<[string, string]>) {
+    showSnackbar(`${groupedSections.length}個の文節をブラウザ音声で読み上げ中...`);
+    isLoadingReadAloud = false; // 読み上げ開始したらローディングは終了
+
+    // 各グループを順番に読み上げ
+    for (let i = 0; i < groupedSections.length; i++) {
+      // 読み上げが停止されていたら中断
+      if (!isReadingAloud) {
+        console.log('Reading was stopped, breaking loop');
+        break;
+      }
+      const [lang, sectionText] = groupedSections[i];
+      console.log(`Section ${i + 1}: Language: ${lang}, Text: "${sectionText}"`);
+      
+      if (sectionText.trim()) {
+        const utterance = new SpeechSynthesisUtterance(sectionText);
+        
+        // 適切な音声を選択
+        const voices = speechSynthesis.getVoices();
+        let selectedVoice = null;
+        if (lang === 'ja') {
+          // 日本語音声を探す
+          selectedVoice = voices.find(voice => 
+            voice.lang.startsWith('ja') || 
+            voice.name.toLowerCase().includes('japanese') ||
+            voice.name.toLowerCase().includes('kyoko') ||
+            voice.name.toLowerCase().includes('otoya')
+          );
+          utterance.lang = 'ja-JP';
+          console.log('Selected Japanese voice:', selectedVoice?.name || 'Default');
+        } else {
+          // 英語音声を探す
+          selectedVoice = voices.find(voice => 
+            voice.lang.startsWith('en') || 
+            voice.name.toLowerCase().includes('english')
+          );
+          utterance.lang = 'en-US';
+          console.log('Selected English voice:', selectedVoice?.name || 'Default');
+        }
+        
+        if (selectedVoice) {
+          utterance.voice = selectedVoice;
+        }
+        
+        // 読み上げ設定
+        utterance.rate = 0.9;
+        utterance.pitch = 1.0;
+        utterance.volume = 1.0;
+        
+        console.log(`Reading section ${i + 1} with lang: ${utterance.lang}, voice: ${utterance.voice?.name || 'default'}`);
+        
+        // 読み上げの完了を待つ
+        await new Promise<void>((resolve, reject) => {
+          utterance.onstart = () => {
+            console.log(`Started reading section ${i + 1}`);
+          };
+          
+          utterance.onend = () => {
+            console.log(`Finished reading section ${i + 1}`);
+            clearInterval(checkStopped);
+            resolve();
+          };
+          
+          utterance.onerror = (event) => {
+            console.error(`Speech synthesis error for section ${i + 1}:`, event);
+            // エラーでも次に進む
+            clearInterval(checkStopped);
+            resolve();
+          };
+          
+          // 読み上げが停止された場合の処理
+          const checkStopped = setInterval(() => {
+            if (!isReadingAloud) {
+              console.log(`Reading was stopped during section ${i + 1}`);
+              clearInterval(checkStopped);
+              resolve();
+            }
+          }, 100);
+          
+          speechSynthesis.speak(utterance);
+        });
+        
+        // 各文節間に少し間隔を開ける
+        await new Promise(resolve => setTimeout(resolve, 800));
+      }
+    }
+  }
+
+  // Gemini TTS による読み上げ
+  async function handleGeminiReadAloud(groupedSections: Array<[string, string]>) {
+    showSnackbar('APIで音声を作成中...');
+    
+    // 少し待ってから文節数を表示
+    setTimeout(() => {
+      if (isReadingAloud) {
+        showSnackbar(`${groupedSections.length}個の文節をGemini TTSで読み上げ中...`);
+      }
+    }, 500);
+    
+    isLoadingReadAloud = false; // 読み上げ開始したらローディングは終了
+
+    // 各グループを順番に読み上げ
+    for (let i = 0; i < groupedSections.length; i++) {
+      // 読み上げが停止されていたら中断
+      if (!isReadingAloud) {
+        console.log('Reading was stopped, breaking loop');
+        break;
+      }
+      
+      const [lang, sectionText] = groupedSections[i];
+      console.log(`Gemini TTS Section ${i + 1}: Language: ${lang}, Text: "${sectionText}"`);
+      
+      if (sectionText.trim()) {
+        try {
+          // 文節ごとに「音声作成中」を表示
+          if (i > 0) {
+            showSnackbar(`APIで音声を作成中... (文節 ${i + 1}/${groupedSections.length})`);
+          }
+          
+          // Gemini TTS で音声を生成・再生（Rust側で処理）
+          const voice = lang === 'ja' ? 'Kore' : 'Zephyr'; // 日本語には Kore、英語には Zephyr を使用
+          
+          console.log(`Generating and playing Gemini TTS for section ${i + 1}...`);
+          
+          // Rust側で音声生成と再生を実行
+          await invoke('generate_speech_gemini', { 
+            text: sectionText,
+            voice
+          });
+          
+          console.log(`Finished playing Gemini audio ${i + 1}`);
+          
+          // 読み上げが停止されていたら中断
+          if (!isReadingAloud) {
+            console.log('Reading was stopped');
+            break;
+          }
+          
+          // 各文節間に少し間隔を開ける
+          await new Promise(resolve => setTimeout(resolve, 300));
+          
+        } catch (error) {
+          console.error(`Gemini TTS error for section ${i + 1}:`, error);
+          showSnackbar(`文節 ${i + 1} の音声生成に失敗しました`);
+          // エラーでも次の文節に進む
+        }
+      }
     }
   }
 </script>
@@ -338,12 +585,15 @@
 <div class="app-container">
   <!-- ツールバー -->
   <Toolbar
+    {isReadingAloud}
     on:newFile={handleNewFile}
     on:openFileList={handleOpenFileList}
     on:copyToClipboard={handleCopyToClipboard}
     on:saveToMemento={handleSaveToMemento}
     on:startVoiceInput={handleStartVoiceInput}
     on:stopVoiceInput={handleStopVoiceInput}
+    on:translate={handleTranslate}
+    on:readAloud={handleReadAloud}
     on:showHelp={handleShowHelp}
   />
   

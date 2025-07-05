@@ -38,14 +38,9 @@
     suggestStartedTime = Date.now();
     const currentSuggestStartedTime = suggestStartedTime;
 
-    console.log('getSuggestionCore called with text length:', text.trim().length, 'manual:', isManual);
-
     if (text.trim().length < 10) {
-      console.log('Skipping suggestion - text length insufficient');
       return;
     }
-
-    console.log('Requesting suggestion for text:', text.substring(text.length - 50));
 
     try {
       isLoading = true; // ローディング開始
@@ -54,10 +49,7 @@
         text: text
       });
 
-      console.log('Received suggestion:', suggestion);
-
       if (currentSuggestStartedTime !== suggestStartedTime) {
-        console.log('Suggestion request was cancelled due to new input');
         return; // 新しい入力があった場合はサジェストを無視
       }
 
@@ -76,7 +68,6 @@
   async function getSuggestion(text: string) {
     // 自動補完が無効になっている場合はスキップ
     if (!autoCompletionEnabled) {
-      console.log('Skipping suggestion - auto completion disabled');
       return;
     }
 
@@ -103,7 +94,6 @@
 
   // サジェストを採用
   function acceptSuggestion() {
-    console.log('acceptSuggestion called with currentSuggestion:', currentSuggestion);
     if (!editor || !currentSuggestion) return;
 
     const cursor = editor.getCursorPosition();
@@ -121,7 +111,6 @@
   // デバウンス処理
   let suggestionTimeout: number | null = null;
   function debouncedGetSuggestion(text: string) {
-    console.log('debouncedGetSuggestion called');
     if (suggestionTimeout) {
       clearTimeout(suggestionTimeout);
     }
@@ -130,7 +119,6 @@
     currentSuggestion = '';
 
     suggestionTimeout = setTimeout(() => {
-      console.log('Debounce timeout - calling getSuggestion');
       getSuggestion(text);
     }, 1000);
   }
@@ -140,7 +128,6 @@
     loadConfig().then((config) => {
       // AUTO_COMPLETION_ENABLED が設定されてなかったら、デフォルトは true（有効）
       autoCompletionEnabled = config.AUTO_COMPLETION_ENABLED !== false;
-      console.log('Auto completion enabled:', autoCompletionEnabled);
     }).catch((error) => {
       console.error('Failed to load config for auto completion:', error);
       // エラー時はデフォルト値（有効）を維持

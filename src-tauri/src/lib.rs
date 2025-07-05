@@ -1,7 +1,21 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::Cursor;
+use regex::Regex;
 
 mod speech_recognition;
+
+// 共通の HTTP クライアント（再利用可能）
+static HTTP_CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+
+fn get_http_client() -> &'static reqwest::Client {
+    HTTP_CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(60))
+            .build()
+            .expect("Failed to create HTTP client")
+    })
+}
 
 #[derive(Serialize, Deserialize)]
 struct MementoCreateRequest {
@@ -85,6 +99,47 @@ fn load_config() -> Result<Config, String> {
     Ok(config)
 }
 
+// 共通の Gemini API 呼び出し処理
+async fn call_gemini_api(
+    api_key: &str,
+    model: &str,
+    request_body: &GeminiRequest,
+) -> Result<GeminiResponse, String> {
+    let client = get_http_client();
+    let api_url = format!("https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent", model);
+
+    let response = client
+        .post(&api_url)
+        .header("Content-Type", "application/json")
+        .header("x-goog-api-key", api_key)
+        .json(request_body)
+        .send()
+        .await
+        .map_err(|e| {
+            eprintln!("Gemini API network error: {}", e);
+            format!("Network error: {}", e)
+        })?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let error_text = response.text().await.unwrap_or_else(|_| "Unknown error".to_string());
+        let error_msg = format!("Gemini API error {}: {}", status, error_text);
+        eprintln!("{}", error_msg);
+        return Err(error_msg);
+    }
+
+    let gemini_response: GeminiResponse = response
+        .json()
+        .await
+        .map_err(|e| {
+            let error_msg = format!("Failed to parse response: {}", e);
+            eprintln!("{}", error_msg);
+            error_msg
+        })?;
+
+    Ok(gemini_response)
+}
+
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]
 fn greet(name: &str) -> String {
@@ -99,7 +154,7 @@ async fn create_memento_note(
     format_type: Option<String>,
     group_id: Option<u32>,
 ) -> Result<MementoCreateResponse, String> {
-    let client = reqwest::Client::new();
+    let client = get_http_client();
     let api_url = "https://d.ytyng.com/api/notepad/notepad/";
 
     let request_body = MementoCreateRequest {
@@ -137,19 +192,10 @@ async fn create_memento_note(
 async fn get_text_suggestion(
     text: String,
 ) -> Result<String, String> {
-    // 設定ファイルから API キーを取得
-    println!("Loading config...");
     let config = load_config()?;
-    println!("Config loaded successfully");
-
     let api_key = config.google_gemini_api_key
         .ok_or("GOOGLE_GEMINI_API_KEY not found in config file")?;
-    println!("API key found");
 
-    let client = reqwest::Client::new();
-    let api_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent";
-
-    // プロンプトを作成（続きの文章を生成するように指示）
     let prompt = format!("以下のテキストの続きを自然に書いてください。このテキストは、プログラミングの修正指示をAIエージェントに指示するためのものです。元のテキストは含めず、続きの部分のみを返してください。\n\nテキスト:\n{}", text.trim());
 
     let request_body = GeminiRequest {
@@ -164,52 +210,16 @@ async fn get_text_suggestion(
         }),
     };
 
-    println!("Sending request to Gemini API...");
-    let response = client
-        .post(&format!("{}?key={}", api_url, api_key))
-        .header("Content-Type", "application/json")
-        .json(&request_body)
-        .send()
-        .await
-        .map_err(|e| {
-            let error_msg = format!("Network error: {}", e);
-            println!("Network error: {}", error_msg);
-            error_msg
-        })?;
-
-    println!("Response status: {}", response.status());
-
-    if !response.status().is_success() {
-        let status = response.status();
-        let error_text = response.text().await.unwrap_or_else(|_| "Unknown error".to_string());
-        let error_msg = format!("Gemini API error {}: {}", status, error_text);
-        println!("{}", error_msg);
-        return Err(error_msg);
-    }
-
-    let gemini_response: GeminiResponse = response
-        .json()
-        .await
-        .map_err(|e| {
-            let error_msg = format!("Failed to parse response: {}", e);
-            println!("{}", error_msg);
-            error_msg
-        })?;
+    let gemini_response = call_gemini_api(&api_key, "gemini-2.0-flash-exp", &request_body).await?;
 
     if let Some(candidate) = gemini_response.candidates.first() {
         if let Some(part) = candidate.content.parts.first() {
-            let suggestion = part.text.trim().to_string();
-            println!("Generated suggestion: {}", suggestion);
-            Ok(suggestion)
+            Ok(part.text.trim().to_string())
         } else {
-            let error_msg = "No text found in response".to_string();
-            println!("{}", error_msg);
-            Err(error_msg)
+            Err("No text found in response".to_string())
         }
     } else {
-        let error_msg = "No candidates found in response".to_string();
-        println!("{}", error_msg);
-        Err(error_msg)
+        Err("No candidates found in response".to_string())
     }
 }
 
@@ -217,19 +227,10 @@ async fn get_text_suggestion(
 async fn ask_llm(
     question: String,
 ) -> Result<String, String> {
-    // 設定ファイルから API キーを取得
-    println!("Loading config for LLM question...");
     let config = load_config()?;
-    println!("Config loaded successfully");
-
     let api_key = config.google_gemini_api_key
         .ok_or("GOOGLE_GEMINI_API_KEY not found in config file")?;
-    println!("API key found");
 
-    let client = reqwest::Client::new();
-    let api_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent";
-
-    // LLM への質問プロンプト
     let prompt = format!("以下の質問に日本語で丁寧に回答してください。\n\n質問: {}", question.trim());
 
     let request_body = GeminiRequest {
@@ -244,54 +245,320 @@ async fn ask_llm(
         }),
     };
 
-    println!("Sending question to Gemini API...");
+    let gemini_response = call_gemini_api(&api_key, "gemini-2.0-flash-exp", &request_body).await?;
+
+    if let Some(candidate) = gemini_response.candidates.first() {
+        if let Some(part) = candidate.content.parts.first() {
+            Ok(part.text.trim().to_string())
+        } else {
+            Err("No text found in response".to_string())
+        }
+    } else {
+        Err("No candidates found in response".to_string())
+    }
+}
+
+#[tauri::command]
+async fn translate_text(
+    text: String,
+) -> Result<String, String> {
+    let config = load_config()?;
+    let api_key = config.google_gemini_api_key
+        .ok_or("GOOGLE_GEMINI_API_KEY not found in config file")?;
+
+    let prompt = format!(r#"- 入力された文章を、「改行2つ」(つまり「空行」)で区切って、文節としてください。
+- 各文節を英語もしくは日本語に翻訳し、翻訳した文章をその文節と次の文節の間に入れてください。
+- 日本語であれば英語に、英語であれば日本語に翻訳してください。
+
+## 例
+
+### 入力
+```
+# Section 1
+
+TextPad は Tauri + SvelteKit で構築されたシンプルなテキストエディタアプリです。
+
+このプロジェクトは、 memento との連携機能があるため、public にはしない。
+```
+
+### 出力
+
+```
+# Section 1
+
+# セクション1
+
+TextPad は Tauri + SvelteKit で構築されたシンプルなテキストエディタアプリです。
+
+TextPad is a simple text editor app built with Tauri + SvelteKit.
+
+このプロジェクトは、 memento との連携機能があるため、public にはしない。
+
+This project will not be made public because it has integration functionality with memento.
+```
+
+---
+
+入力された文章:
+{}"#, text.trim());
+
+    let request_body = GeminiRequest {
+        contents: vec![GeminiContent {
+            parts: vec![GeminiPart {
+                text: prompt,
+            }],
+        }],
+        generation_config: Some(GeminiGenerationConfig {
+            temperature: 0.3,
+            max_output_tokens: 4000,
+        }),
+    };
+
+    let gemini_response = call_gemini_api(&api_key, "gemini-2.0-flash-exp", &request_body).await?;
+
+    if let Some(candidate) = gemini_response.candidates.first() {
+        if let Some(part) = candidate.content.parts.first() {
+            Ok(part.text.trim().to_string())
+        } else {
+            Err("No text found in response".to_string())
+        }
+    } else {
+        Err("No candidates found in response".to_string())
+    }
+}
+
+// 言語判定関数
+fn detect_language(text: &str) -> String {
+    let text = text.trim();
+    if text.is_empty() {
+        return "unknown".to_string();
+    }
+    
+    // 日本語文字（ひらがな、カタカナ、漢字）の正規表現
+    let japanese_regex = Regex::new(r"[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]").unwrap();
+    
+    // 日本語文字が含まれていれば日本語
+    if japanese_regex.is_match(text) {
+        "ja".to_string()
+    } else {
+        // それ以外は英語として扱う
+        "en".to_string()
+    }
+}
+
+// 文節に分割する関数
+fn split_into_sections(text: &str) -> Vec<String> {
+    text.split("\n\n")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+// 連続する同じ言語の文節をまとめる関数
+fn group_sections_by_language(sections: Vec<String>) -> Vec<(String, String)> {
+    let mut grouped = Vec::new();
+    let mut current_lang = String::new();
+    let mut current_text = String::new();
+    
+    for section in sections {
+        let lang = detect_language(&section);
+        
+        if lang == current_lang && !current_lang.is_empty() {
+            // 同じ言語なら追加
+            if !current_text.is_empty() {
+                current_text.push_str("\n\n");
+            }
+            current_text.push_str(&section);
+        } else {
+            // 言語が変わったら前のグループを保存
+            if !current_text.is_empty() {
+                grouped.push((current_lang.clone(), current_text.clone()));
+            }
+            current_lang = lang;
+            current_text = section;
+        }
+    }
+    
+    // 最後のグループを追加
+    if !current_text.is_empty() {
+        grouped.push((current_lang, current_text));
+    }
+    
+    grouped
+}
+
+#[tauri::command]
+async fn read_text_aloud(
+    text: String,
+) -> Result<Vec<(String, String)>, String> {
+    // テキストを文節に分割
+    let sections = split_into_sections(&text);
+    
+    // 言語ごとにグループ化
+    let grouped_sections = group_sections_by_language(sections);
+    
+    Ok(grouped_sections)
+}
+
+#[tauri::command]
+async fn generate_speech_gemini(
+    text: String,
+    voice: Option<String>,
+) -> Result<(), String> {
+    // 設定ファイルから API キーを取得
+    let config = load_config()?;
+    let api_key = config.google_gemini_api_key
+        .ok_or("GOOGLE_GEMINI_API_KEY not found in config file")?;
+
+    let client = get_http_client();
+    let api_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent";
+
+    // Gemini TTS リクエストボディ
+    let voice_name = voice.unwrap_or_else(|| "Kore".to_string());
+    let request_body = serde_json::json!({
+        "contents": [{
+            "role": "user",
+            "parts": [{
+                "text": text.trim()
+            }]
+        }],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {
+                        "voiceName": voice_name
+                    }
+                }
+            }
+        }
+    });
+
     let response = client
-        .post(&format!("{}?key={}", api_url, api_key))
+        .post(api_url)
         .header("Content-Type", "application/json")
+        .header("x-goog-api-key", api_key)
         .json(&request_body)
         .send()
         .await
         .map_err(|e| {
-            let error_msg = format!("Network error: {}", e);
-            println!("Network error: {}", error_msg);
-            error_msg
+            eprintln!("Gemini TTS network error: {}", e);
+            format!("Network error: {}", e)
         })?;
-
-    println!("Response status: {}", response.status());
 
     if !response.status().is_success() {
         let status = response.status();
         let error_text = response.text().await.unwrap_or_else(|_| "Unknown error".to_string());
         let error_msg = format!("Gemini API error {}: {}", status, error_text);
-        println!("{}", error_msg);
+        eprintln!("{}", error_msg);
         return Err(error_msg);
     }
 
-    let gemini_response: GeminiResponse = response
+    // レスポンスを JSON として解析
+    let response_json: serde_json::Value = response
         .json()
         .await
         .map_err(|e| {
             let error_msg = format!("Failed to parse response: {}", e);
-            println!("{}", error_msg);
+            eprintln!("{}", error_msg);
             error_msg
         })?;
 
-    if let Some(candidate) = gemini_response.candidates.first() {
-        if let Some(part) = candidate.content.parts.first() {
-            let answer = part.text.trim().to_string();
-            println!("Generated answer: {}", answer);
-            Ok(answer)
-        } else {
-            let error_msg = "No text found in response".to_string();
-            println!("{}", error_msg);
-            Err(error_msg)
-        }
-    } else {
-        let error_msg = "No candidates found in response".to_string();
-        println!("{}", error_msg);
-        Err(error_msg)
+    // 音声データを取得（base64エンコードされている）
+    let audio_data = response_json
+        .get("candidates")
+        .and_then(|c| c.get(0))
+        .and_then(|c| c.get("content"))
+        .and_then(|c| c.get("parts"))
+        .and_then(|p| p.get(0))
+        .and_then(|p| p.get("inlineData"))
+        .and_then(|i| i.get("data"))
+        .and_then(|d| d.as_str())
+        .ok_or("No audio data found in response")?;
+
+    // Base64デコードして生のPCMデータを取得
+    use base64::Engine;
+    let pcm_bytes = base64::engine::general_purpose::STANDARD.decode(audio_data)
+        .map_err(|e| format!("Failed to decode base64 audio data: {}", e))?;
+
+    // PCMバイト列をi16サンプルに変換（リトルエンディアン）
+    let mut pcm_samples = Vec::new();
+    for chunk in pcm_bytes.chunks_exact(2) {
+        let sample = i16::from_le_bytes([chunk[0], chunk[1]]);
+        pcm_samples.push(sample);
     }
+
+    // WAV スペックを設定（Gemini API は 24kHz、16-bit、モノラル）
+    let spec = hound::WavSpec {
+        channels: 1,          // モノラル
+        sample_rate: 24000,   // 24kHz
+        bits_per_sample: 16,  // 16-bit
+        sample_format: hound::SampleFormat::Int,
+    };
+
+    // メモリ上でWAVファイルを作成
+    let mut wav_buffer = Cursor::new(Vec::new());
+    {
+        let mut writer = hound::WavWriter::new(&mut wav_buffer, spec)
+            .map_err(|e| format!("Failed to create WAV writer: {}", e))?;
+        
+        // PCMサンプルを書き込み
+        for sample in pcm_samples {
+            writer.write_sample(sample)
+                .map_err(|e| format!("Failed to write sample: {}", e))?;
+        }
+        
+        // WAVファイルを完成させる
+        writer.finalize()
+            .map_err(|e| format!("Failed to finalize WAV file: {}", e))?;
+    }
+
+    // WAVデータを取得
+    let wav_data = wav_buffer.into_inner();
+
+    // 別スレッドで音声を再生（非ブロッキング）
+    std::thread::spawn(move || {
+        // rodio で音声を再生
+        use rodio::{Decoder, OutputStream, Sink};
+        
+        // 出力ストリームを作成
+        let (_stream, stream_handle) = match OutputStream::try_default() {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("Failed to create audio output stream: {}", e);
+                return;
+            }
+        };
+        
+        // シンクを作成
+        let sink = match Sink::try_new(&stream_handle) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("Failed to create audio sink: {}", e);
+                return;
+            }
+        };
+        
+        // WAVデータをデコードして再生
+        let cursor = Cursor::new(wav_data);
+        let source = match Decoder::new(cursor) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("Failed to decode WAV data: {}", e);
+                return;
+            }
+        };
+        
+        sink.append(source);
+        
+        // 再生が完了するまで待つ
+        sink.sleep_until_end();
+    });
+    
+    // すぐに戻る（非ブロッキング）
+    Ok(())
 }
+
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -307,6 +574,9 @@ pub fn run() {
             create_memento_note, 
             get_text_suggestion,
             ask_llm,
+            translate_text,
+            read_text_aloud,
+            generate_speech_gemini,
             speech_recognition::start_speech_recognition,
             speech_recognition::stop_speech_recognition,
             speech_recognition::is_speech_recognition_active

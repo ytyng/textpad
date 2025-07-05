@@ -52,18 +52,11 @@ function parseSimpleYaml(yamlContent: string): Config {
 export async function loadConfig(): Promise<Config> {
   try {
     const configPath = getConfigPath();
-    console.log('Loading config from:', configPath);
-    
-    // exists() を使わずに直接読み込みを試す
     const yamlContent = await readTextFile(configPath, { baseDir: BaseDirectory.Home });
-    console.log('YAML content loaded (length:', yamlContent.length, 'chars)');
-    
     const config = parseSimpleYaml(yamlContent);
-    console.log('Config loaded successfully, keys:', Object.keys(config));
     return config;
   } catch (error) {
-    console.error('Failed to load config:', error);
-    console.log('Config file not found or error reading, using default config');
+    // 設定ファイルが見つからない場合はデフォルト設定を返す
     return {};
   }
 }
