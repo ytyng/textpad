@@ -441,7 +441,7 @@ async fn generate_speech_gemini(
         if detected_lang == "ja" {
             "Kore".to_string()      // 日本語デフォルト
         } else {
-            "Sonder".to_string()    // 英語デフォルト
+            "Zephyr".to_string()    // 英語デフォルト
         }
     });
     let speech_prompt = if detected_lang == "ja" {
