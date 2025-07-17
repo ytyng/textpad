@@ -429,6 +429,44 @@ async fn read_text_aloud(
 }
 
 #[tauri::command]
+async fn open_clipboard_palette(content: String) -> Result<(), String> {
+    use std::process::Command;
+    use std::io::Write;
+    
+    let home_dir = dirs::home_dir().ok_or("Could not find home directory")?;
+    let clipboard_palette_path = home_dir.join("home-files").join("bin").join("clipboard-palette");
+    
+    // clipboard-palette のパスが存在するかチェック
+    if !clipboard_palette_path.exists() {
+        return Err(format!("clipboard-palette not found at {:?}", clipboard_palette_path));
+    }
+    
+    // プロセスを起動して標準入力にコンテンツを送信
+    let mut child = Command::new(&clipboard_palette_path)
+        .arg("--split-empty-line")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Failed to start clipboard-palette: {}", e))?;
+    
+    // 標準入力にコンテンツを書き込み
+    if let Some(stdin) = child.stdin.as_mut() {
+        stdin.write_all(content.as_bytes())
+            .map_err(|e| format!("Failed to write to clipboard-palette stdin: {}", e))?;
+    }
+    
+    // プロセスの完了を待機（別スレッドで実行）
+    std::thread::spawn(move || {
+        if let Err(e) = child.wait() {
+            eprintln!("clipboard-palette process error: {}", e);
+        }
+    });
+    
+    Ok(())
+}
+
+#[tauri::command]
 async fn generate_speech_gemini(
     text: String,
     voice: Option<String>,
@@ -657,6 +695,7 @@ pub fn run() {
             read_text_aloud,
             generate_speech_gemini,
             clear_audio_cache,
+            open_clipboard_palette,
             speech_recognition::start_speech_recognition,
             speech_recognition::stop_speech_recognition,
             speech_recognition::is_speech_recognition_active

@@ -525,6 +525,16 @@
   }
 
   // Gemini TTS による読み上げ
+  async function handleOpenClipboardPalette() {
+    try {
+      await invoke('open_clipboard_palette', { content: content });
+      showSnackbar('クリップボードパレットを起動しました');
+    } catch (error) {
+      console.error('Failed to open clipboard palette:', error);
+      showSnackbar('クリップボードパレットの起動に失敗しました');
+    }
+  }
+
   async function handleGeminiReadAloud(groupedSections: Array<[string, string]>) {
     showSnackbar('APIで音声を作成中...');
     
@@ -599,6 +609,7 @@
     on:stopVoiceInput={handleStopVoiceInput}
     on:translate={handleTranslate}
     on:readAloud={handleReadAloud}
+    on:openClipboardPalette={handleOpenClipboardPalette}
     on:showHelp={handleShowHelp}
   />
   

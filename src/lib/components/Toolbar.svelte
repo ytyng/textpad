@@ -13,6 +13,7 @@
     stopVoiceInput: void;
     translate: void;
     readAloud: { method: 'browser' | 'gemini' };
+    openClipboardPalette: void;
     showHelp: void;
   }>();
 
@@ -83,6 +84,10 @@
     if (readAloudButtonRef && !readAloudButtonRef.contains(event.target as Node)) {
       showReadAloudMenu = false;
     }
+  }
+
+  function handleOpenClipboardPalette() {
+    dispatch('openClipboardPalette');
   }
 
   function handleShowHelp() {
@@ -199,6 +204,16 @@
         </div>
       {/if}
     </div>
+
+    <button
+      class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
+      on:click={handleOpenClipboardPalette}
+      title="クリップボードパレット"
+      data-annotate="button-clipboard-palette"
+    >
+      <i class="bi bi-clipboard text-sm"></i>
+      <span class="hidden sm:inline">palette</span>
+    </button>
   </div>
   <div class="flex gap-1 items-center">
     <button
