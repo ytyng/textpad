@@ -1,17 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { createEventDispatcher } from 'svelte';
-  import ace from 'ace-builds';
   import { invoke } from '@tauri-apps/api/core';
   import { editorStore } from '../stores/editorStore';
   import { loadConfig } from '../utils/configUtils';
-
-  // ACE のワーカーとテーマを設定
-  import 'ace-builds/src-noconflict/mode-markdown';
-  import 'ace-builds/src-noconflict/theme-textmate';
-  import 'ace-builds/src-noconflict/theme-monokai';
-  import 'ace-builds/src-noconflict/ext-language_tools';
-  import 'ace-builds/src-noconflict/keybinding-vscode';
+  import { browser } from '$app/environment';
 
   export let value: string = '';
   export let readonly: boolean = false;
@@ -22,8 +15,9 @@
   }>();
 
   let container: HTMLDivElement;
-  let editor: ace.Ace.Editor;
+  let editor: any;
   let isDarkMode = false;
+  let ace: any;
   let currentSuggestion = '';
   let suggestStartedTime = null;
   let autoCompletionEnabled = true; // デフォルトは有効
@@ -124,7 +118,20 @@
     }, 1000);
   }
 
-  onMount(() => {
+  onMount(async () => {
+    if (!browser) return;
+
+    // 動的に ace-builds を読み込み
+    const aceModule = await import('ace-builds');
+    ace = aceModule.default;
+
+    // ACE のモードとテーマを動的読み込み
+    await import('ace-builds/src-noconflict/mode-markdown');
+    await import('ace-builds/src-noconflict/theme-textmate');
+    await import('ace-builds/src-noconflict/theme-monokai');
+    await import('ace-builds/src-noconflict/ext-language_tools');
+    await import('ace-builds/src-noconflict/keybinding-vscode');
+
     // 設定を読み込んで自動補完の有効/無効を設定
     loadConfig().then((config) => {
       // AUTO_COMPLETION_ENABLED が設定されてなかったら、デフォルトは true（有効）

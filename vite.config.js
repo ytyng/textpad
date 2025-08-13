@@ -30,4 +30,8 @@ export default defineConfig(async () => ({
       ignored: ["**/src-tauri/**"],
     },
   },
+  // ace-builds の設定
+  define: {
+    global: 'globalThis',
+  },
 }));
