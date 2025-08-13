@@ -11,6 +11,7 @@
   import 'ace-builds/src-noconflict/theme-textmate';
   import 'ace-builds/src-noconflict/theme-monokai';
   import 'ace-builds/src-noconflict/ext-language_tools';
+  import 'ace-builds/src-noconflict/keybinding-vscode';
 
   export let value: string = '';
   export let readonly: boolean = false;
@@ -157,6 +158,9 @@
       vScrollBarAlwaysVisible: false,
       readOnly: readonly
     });
+
+    // VSCode キーバインドを設定
+    editor.setKeyboardHandler('ace/keyboard/vscode');
 
     // 横スクロールを完全に無効化
     editor.renderer.setHScrollBarAlwaysVisible(false);
