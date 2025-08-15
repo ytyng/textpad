@@ -12,6 +12,7 @@
 
   const dispatch = createEventDispatcher<{
     change: { value: string };
+    askLLM: {};
   }>();
 
   let container: HTMLDivElement;
@@ -144,6 +145,38 @@
 
     // ACE エディターを初期化
     editor = ace.edit(container);
+    
+    // DOM レベルで直接キーイベントをキャッチ（VSCode キーバインドより優先）
+    const handleDirectKeydown = (event: KeyboardEvent) => {
+      console.log('🔍 Direct DOM keydown:', { 
+        key: event.key, 
+        metaKey: event.metaKey, 
+        ctrlKey: event.ctrlKey,
+        altKey: event.altKey,
+        target: event.target 
+      });
+      
+      if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+        console.log('🎯 DIRECT DOM: Cmd+Enter detected - executing askLLM');
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        dispatch('askLLM');
+        return false;
+      }
+      
+      if (event.altKey && event.key === 'Enter') {
+        console.log('🎯 DIRECT DOM: Alt+Enter detected - executing manual suggestion');
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        getManualSuggestion();
+        return false;
+      }
+    };
+    
+    // エディタのコンテナに直接イベントリスナーを追加
+    container.addEventListener('keydown', handleDirectKeydown, true); // capture phase で実行
 
     // ストアにエディターインスタンスを保存
     editorStore.set(editor);
@@ -220,15 +253,9 @@
       }
     });
 
-    // Option + Enter で手動サジェストを取得
-    editor.commands.addCommand({
-      name: 'getManualSuggestion',
-      bindKey: { win: 'Alt-Enter', mac: 'Alt-Enter' },
-      exec: function(editor) {
-        getManualSuggestion();
-        return true;
-      }
-    });
+    
+    // デバッグ: ACE コマンドの確認
+    console.log('🔧 ACE Commands count:', Object.keys(editor.commands.commands).length);
 
     // ダークモード切り替えを監視
     const darkModeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -241,6 +268,8 @@
     // クリーンアップ
     return () => {
       darkModeMediaQuery.removeEventListener('change', handleDarkModeChange);
+      // DOM イベントリスナーを削除
+      container.removeEventListener('keydown', handleDirectKeydown, true);
       clearSuggestion();
       if (editor) {
         editor.destroy();
