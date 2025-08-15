@@ -110,9 +110,6 @@
         } else if (event.key === 'c' && event.shiftKey) {
           event.preventDefault();
           handleCopyToClipboard();
-        } else if (event.key === 'Enter') {
-          event.preventDefault();
-          handleAskLLM();
         }
       }
     };
@@ -307,6 +304,7 @@
 
   // LLM に質問
   async function handleAskLLM() {
+    console.log('🚀 handleAskLLM called from parent component');
     if (isLoadingLLM) return;
     
     const question = content.trim();
@@ -618,6 +616,7 @@
     on:readAloud={handleReadAloud}
     on:openClipboardPalette={handleOpenClipboardPalette}
     on:showHelp={handleShowHelp}
+    on:askLLM={handleAskLLM}
   />
   
   <!-- エディター -->
@@ -627,6 +626,7 @@
       bind:value={content}
       bind:isLoading={isLoadingAutoComplete}
       on:change={handleContentChange}
+      on:askLLM={handleAskLLM}
     />
     
     <!-- 音声入力中の表示 -->
