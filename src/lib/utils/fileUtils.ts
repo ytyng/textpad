@@ -2,17 +2,17 @@ import { readTextFile, writeTextFile, mkdir, BaseDirectory, exists } from '@taur
 import { homeDir } from '@tauri-apps/api/path';
 import { uuidv7 } from 'uuidv7';
 
-export const TEXTPAD_DIR = '.textpad';
-export const HISTORIES_DIR = '.textpad/histories';
+export const TEXTPAD_DIR = '.config/textpad';
+export const HISTORIES_DIR = '.config/textpad/histories';
 export const CURRENT_FILE = 'current.md';
 
-// ホームディレクトリ内の .textpad ディレクトリのパスを取得
+// ホームディレクトリ内の .config/textpad ディレクトリのパスを取得
 export async function getTextpadDir(): Promise<string> {
   const home = await homeDir();
   return `${home}/${TEXTPAD_DIR}`;
 }
 
-// .textpad ディレクトリを作成（存在しない場合）
+// .config/textpad ディレクトリを作成（存在しない場合）
 export async function ensureTextpadDir(): Promise<void> {
   try {
     const dirExists = await exists(TEXTPAD_DIR, { baseDir: BaseDirectory.Home });
@@ -30,7 +30,7 @@ export async function ensureTextpadDir(): Promise<void> {
   }
 }
 
-// .textpad/histories ディレクトリを作成（存在しない場合）
+// .config/textpad/histories ディレクトリを作成（存在しない場合）
 export async function ensureHistoriesDir(): Promise<void> {
   try {
     const dirExists = await exists(HISTORIES_DIR, { baseDir: BaseDirectory.Home });
@@ -120,7 +120,7 @@ export async function loadFilePreview(fileName: string): Promise<string> {
   }
 }
 
-// .textpad/histories ディレクトリ内のファイル一覧を取得
+// .config/textpad/histories ディレクトリ内のファイル一覧を取得
 export async function getFileList(): Promise<string[]> {
   try {
     const { readDir } = await import('@tauri-apps/plugin-fs');

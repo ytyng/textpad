@@ -35,7 +35,7 @@ export async function createMementoNote(
     if (!authToken) {
       return {
         success: false,
-        error: 'API トークンが設定されていません。~/.textpad/config.yaml に D_YTYNG_API_TOKEN を設定してください。'
+        error: 'API トークンが設定されていません。~/.config/textpad/config.yaml に D_YTYNG_API_TOKEN を設定してください。'
       };
     }
     

@@ -108,7 +108,7 @@
               ファイル管理
             </h3>
             <p class="text-xs leading-relaxed">
-              ファイルは <code class="px-1 bg-neutral-100 dark:bg-neutral-700 rounded">~/.textpad/</code> に自動保存されます。
+              ファイルは <code class="px-1 bg-neutral-100 dark:bg-neutral-700 rounded">~/.config/textpad/</code> に自動保存されます。
               履歴ボタンから過去のファイルにアクセスできます。
             </p>
           </section>
@@ -119,7 +119,7 @@
               設定ファイル
             </h3>
             <p class="text-xs leading-relaxed mb-2">
-              AI 機能を使用するには、<code class="px-1 bg-neutral-100 dark:bg-neutral-700 rounded">~/.textpad/config.yaml</code> に設定を記載してください：
+              AI 機能を使用するには、<code class="px-1 bg-neutral-100 dark:bg-neutral-700 rounded">~/.config/textpad/config.yaml</code> に設定を記載してください：
             </p>
             <div class="bg-neutral-50 dark:bg-neutral-700 p-2 rounded text-xs">
               <pre class="text-neutral-800 dark:text-neutral-200">GOOGLE_GEMINI_API_KEY: "あなたのAPIキー"

@@ -44,14 +44,14 @@ npm run tauri build
 
 ### ファイル保存場所
 
-- 保存先: `$HOME/.textpad/`
+- 保存先: `$HOME/.config/textpad/`
 - ファイル名: UUID7 ベース（例: `01976e7a-xxxx.md`）
 - 現在編集中: `current.md`
 - 設定ファイル: `config.yaml`
 
 ### 設定ファイル (config.yaml)
 
-`~/.textpad/config.yaml` で以下の設定が可能：
+`~/.config/textpad/config.yaml` で以下の設定が可能：
 
 ```yaml
 # memento API トークン

@@ -28,6 +28,7 @@
   let showFileList = $state(false);
   let showHelpDialog = $state(false);
   let saveTimeoutId: number | null = null;
+  let audioCacheClearTimeoutId: number | null = null;
   let originalContent = $state(''); // ファイルから読み込んだ元の内容
   let isDirty = $state(false); // 内容が変更されたかどうか
   let isListening = $state(false);
@@ -134,10 +135,16 @@
     // 変更状態を追跡
     isDirty = content !== originalContent;
     
-    // テキスト変更時にオーディオキャッシュをクリア
-    invoke('clear_audio_cache').catch((error) => {
-      console.log('Failed to clear audio cache:', error);
-    });
+    // デバウンス処理でオーディオキャッシュをクリア（5秒後）
+    if (audioCacheClearTimeoutId) {
+      clearTimeout(audioCacheClearTimeoutId);
+    }
+    
+    audioCacheClearTimeoutId = setTimeout(() => {
+      invoke('clear_audio_cache').catch((error) => {
+        console.log('Failed to clear audio cache:', error);
+      });
+    }, 5000); // 5秒後にクリア
     
     // デバウンス処理で自動保存
     if (saveTimeoutId) {

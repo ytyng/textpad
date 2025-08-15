@@ -92,7 +92,7 @@ struct Config {
 // config.yaml を読み込む
 fn load_config() -> Result<Config, String> {
     let home_dir = dirs::home_dir().ok_or("Could not find home directory")?;
-    let config_path = home_dir.join(".textpad").join("config.yaml");
+    let config_path = home_dir.join(".config").join("textpad").join("config.yaml");
 
     if !config_path.exists() {
         return Ok(Config {
@@ -404,6 +404,8 @@ fn clear_audio_cache() -> Result<(), String> {
     match cache.lock() {
         Ok(mut cache_map) => {
             cache_map.clear();
+            // デバッグビルド時のみログ出力
+            #[cfg(debug_assertions)]
             println!("Audio cache cleared");
             Ok(())
         }

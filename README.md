@@ -5,7 +5,7 @@
 ## 概要
 
 TextPadは、Tauri + SvelteKit + TypeScriptで構築されたクロスプラットフォーム対応のMarkdownエディタです。
-ホームディレクトリの `.textpad` フォルダにファイルを自動保存し、シンプルで直感的な操作でテキスト編集ができます。
+ホームディレクトリの `.config/textpad` フォルダにファイルを自動保存し、シンプルで直感的な操作でテキスト編集ができます。
 
 ## 主な機能
 
@@ -84,7 +84,7 @@ npm run tauri build
 TextPadで作成・編集されたファイルは以下の場所に保存されます：
 
 ```
-$HOME/.textpad/
+$HOME/.config/textpad/
 ├── current.md          # 現在編集中のファイル
 ├── 01976e7a-xxxx.md   # UUID7形式のファイル名
 ├── config.yaml         # 設定ファイル（オプション）
@@ -93,7 +93,7 @@ $HOME/.textpad/
 
 ## 設定ファイル (config.yaml)
 
-TextPad は `~/.textpad/config.yaml` から設定を読み込みます。現在サポートされている設定項目：
+TextPad は `~/.config/textpad/config.yaml` から設定を読み込みます。現在サポートされている設定項目：
 
 ### memento 連携設定
 
