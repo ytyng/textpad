@@ -6,13 +6,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter};
 
 #[cfg(target_os = "macos")]
-use objc::runtime::{Class, Object, Sel, BOOL, YES, NO};
+use objc::runtime::{Class, Object, BOOL, YES, NO};
 #[cfg(target_os = "macos")]
 use objc::{msg_send, sel, sel_impl};
 #[cfg(target_os = "macos")]
 use core_foundation::base::TCFType;
 #[cfg(target_os = "macos")]
-use core_foundation::string::{CFString, CFStringRef};
+use core_foundation::string::CFString;
 #[cfg(target_os = "macos")]
 use objc_id::{Id, Owned};
 #[cfg(target_os = "macos")]
