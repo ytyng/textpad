@@ -201,6 +201,27 @@
 
     // VSCode キーバインドを設定
     editor.setKeyboardHandler('ace/keyboard/vscode');
+    
+    // Cmd+F / Ctrl+F で ACE の標準検索を使用するように設定
+    editor.commands.addCommand({
+      name: 'find',
+      bindKey: { win: 'Ctrl-F', mac: 'Cmd-F' },
+      exec: function(editor) {
+        // ACE の標準検索ボックスを開く
+        editor.execCommand('find');
+        return true;
+      }
+    });
+    
+    // Cmd+H / Ctrl+H で置換
+    editor.commands.addCommand({
+      name: 'replace',
+      bindKey: { win: 'Ctrl-H', mac: 'Cmd-H' },
+      exec: function(editor) {
+        editor.execCommand('replace');
+        return true;
+      }
+    });
 
     // 横スクロールを完全に無効化
     editor.renderer.setHScrollBarAlwaysVisible(false);
