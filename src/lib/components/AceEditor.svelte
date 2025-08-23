@@ -132,6 +132,7 @@
     await import('ace-builds/src-noconflict/theme-monokai');
     await import('ace-builds/src-noconflict/ext-language_tools');
     await import('ace-builds/src-noconflict/keybinding-vscode');
+    await import('ace-builds/src-noconflict/ext-searchbox');
 
     // 設定を読み込んで自動補完の有効/無効を設定
     loadConfig().then((config) => {
@@ -202,25 +203,41 @@
     // VSCode キーバインドを設定
     editor.setKeyboardHandler('ace/keyboard/vscode');
     
-    // Cmd+F / Ctrl+F で ACE の標準検索を使用するように設定
-    editor.commands.addCommand({
-      name: 'find',
-      bindKey: { win: 'Ctrl-F', mac: 'Cmd-F' },
-      exec: function(editor) {
-        // ACE の標準検索ボックスを開く
-        editor.execCommand('find');
-        return true;
+    // 検索ボックスモジュールを初期化（Tauri macOS の Cmd+F 問題の回避策）
+    ace.config.loadModule("ace/ext/searchbox", function(module) {
+      // 検索ボックスを初期化（ただし表示はしない）
+      const searchBox = new module.SearchBox(editor);
+      editor.searchBox = searchBox;
+      
+      // 起動時は検索ボックスを非表示にする
+      if (editor.searchBox) {
+        editor.searchBox.hide();
       }
-    });
-    
-    // Cmd+H / Ctrl+H で置換
-    editor.commands.addCommand({
-      name: 'replace',
-      bindKey: { win: 'Ctrl-H', mac: 'Cmd-H' },
-      exec: function(editor) {
-        editor.execCommand('replace');
-        return true;
-      }
+      
+      // Cmd+F / Ctrl+F で検索ボックスを開く
+      editor.commands.addCommand({
+        name: 'openSearchBox',
+        bindKey: { win: 'Ctrl-F', mac: 'Cmd-F' },
+        exec: function(editor) {
+          if (editor.searchBox) {
+            editor.searchBox.show();
+          } else {
+            // searchBox が初期化されていない場合は、標準の find コマンドを実行
+            editor.execCommand('find');
+          }
+          return true;
+        }
+      });
+      
+      // Cmd+H / Ctrl+H で置換ボックスを開く
+      editor.commands.addCommand({
+        name: 'openReplaceBox',
+        bindKey: { win: 'Ctrl-H', mac: 'Cmd-H' },
+        exec: function(editor) {
+          editor.execCommand('replace');
+          return true;
+        }
+      });
     });
 
     // 横スクロールを完全に無効化
