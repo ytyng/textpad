@@ -22,6 +22,7 @@
     getTextpadDir 
   } from '$lib/utils/fileUtils';
   import { createMementoNote } from '$lib/utils/mementoUtils';
+  import { formatCode } from '$lib/code-formatter';
   
   let aceEditor: AceEditor;
   let content = $state('');
@@ -250,6 +251,34 @@
       }
     } catch (error) {
       showSnackbar('memento への保存中にエラーが発生しました');
+    }
+  }
+
+  // コード整形
+  async function handleFormatCode() {
+    if (!content.trim()) {
+      showSnackbar('整形する内容がありません');
+      return;
+    }
+
+    try {
+      const formattedContent = await formatCode(content);
+      
+      if (formattedContent !== content) {
+        content = formattedContent;
+        editorContentStore.set(formattedContent);
+        isDirty = true;
+        
+        // 自動保存をトリガー
+        handleContentChange({ detail: { value: formattedContent } } as CustomEvent);
+        
+        showSnackbar('コードを整形しました');
+      } else {
+        showSnackbar('整形対象のコードが見つかりません');
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      showSnackbar(`コード整形に失敗しました: ${errorMessage}`);
     }
   }
   
@@ -610,6 +639,7 @@
     on:openFileList={handleOpenFileList}
     on:copyToClipboard={handleCopyToClipboard}
     on:saveToMemento={handleSaveToMemento}
+    on:formatCode={handleFormatCode}
     on:startVoiceInput={handleStartVoiceInput}
     on:stopVoiceInput={handleStopVoiceInput}
     on:translate={handleTranslate}
