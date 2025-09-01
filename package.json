@@ -28,6 +28,7 @@
     "bootstrap-icons": "^1.13.1",
     "node-sql-parser": "^5.3.11",
     "postcss": "^8.5.5",
+    "sql-formatter": "^15.6.6",
     "tailwindcss": "^4.1.10",
     "uuidv7": "^1.0.2"
   },
