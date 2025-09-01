@@ -9,6 +9,7 @@
     openFileList: void;
     copyToClipboard: void;
     saveToMemento: void;
+    formatCode: void;
     startVoiceInput: void;
     stopVoiceInput: void;
     translate: void;
@@ -42,6 +43,10 @@
 
   function handleSaveToMemento() {
     dispatch('saveToMemento');
+  }
+
+  function handleFormatCode() {
+    dispatch('formatCode');
   }
 
   function handleVoiceInputStart() {
@@ -140,6 +145,16 @@
     >
       <i class="bi bi-cloud-upload text-sm"></i>
       <span class="hidden sm:inline">memento</span>
+    </button>
+
+    <button
+      class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
+      on:click={handleFormatCode}
+      title="コード整形"
+      data-annotate="button-format-code"
+    >
+      <i class="bi bi-braces text-sm"></i>
+      <span class="hidden sm:inline">整形</span>
     </button>
 
     <div class="mx-1 w-px h-5 bg-neutral-300 dark:bg-neutral-600"></div>
