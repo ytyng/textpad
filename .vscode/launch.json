@@ -6,17 +6,17 @@
       "type": "node",
       "request": "launch",
       "cwd": "${workspaceFolder}",
-      "runtimeExecutable": "npm",
+      "runtimeExecutable": "/Users/ytyng/.asdf/plugins/nodejs/shims/npm",
       "runtimeArgs": ["run", "tauri", "dev"],
       "console": "integratedTerminal",
       "internalConsoleOptions": "neverOpen"
     },
     {
       "name": "Tauri Build (リリースビルド)",
-      "type": "node", 
+      "type": "node",
       "request": "launch",
       "cwd": "${workspaceFolder}",
-      "runtimeExecutable": "npm",
+      "runtimeExecutable": "/Users/ytyng/.asdf/plugins/nodejs/shims/npm",
       "runtimeArgs": ["run", "tauri", "build"],
       "console": "integratedTerminal",
       "internalConsoleOptions": "neverOpen"
@@ -24,9 +24,9 @@
     {
       "name": "SvelteKit Dev Server",
       "type": "node",
-      "request": "launch", 
+      "request": "launch",
       "cwd": "${workspaceFolder}",
-      "runtimeExecutable": "npm",
+      "runtimeExecutable": "/Users/ytyng/.asdf/plugins/nodejs/shims/npm",
       "runtimeArgs": ["run", "dev"],
       "console": "integratedTerminal",
       "internalConsoleOptions": "neverOpen"
