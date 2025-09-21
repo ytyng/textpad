@@ -20,13 +20,13 @@
   }>();
 
   let isRecording = $state(false);
-  
+
   interface Props {
     isReadingAloud?: boolean;
   }
-  
+
   let { isReadingAloud = false }: Props = $props();
-  
+
   let showReadAloudMenu = $state(false);
   let readAloudButtonRef: HTMLButtonElement;
 
@@ -114,10 +114,22 @@
 
 </script>
 
-<div class="flex items-center justify-between f-full h-8 px-2 bg-neutral-100 border-b border-neutral-300 flex-shrink-0 dark:bg-neutral-800 dark:border-neutral-600">
-  <div class="flex gap-1 items-center">
+<style>
+  @reference "tailwindcss";
+
+  .toolbar-button {
+    @apply flex items-center gap-1 text-sm px-1.5 py-1 text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600;
+  }
+
+  .menu-button {
+    @apply flex items-center gap-2 px-3 py-2 text-sm text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 w-full text-left;
+  }
+</style>
+
+<div class="flex items-center justify-between f-full h-8 bg-neutral-100 border-b border-neutral-300 flex-shrink-0 dark:bg-neutral-800 dark:border-neutral-600">
+  <div class="flex items-center ps-1">
     <button
-      class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
+      class="toolbar-button"
       on:click={handleNewFile}
       title="新規作成 (Cmd+N)"
     >
@@ -126,7 +138,7 @@
     </button>
 
     <button
-      class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
+      class="toolbar-button"
       on:click={handleOpenFileList}
       title="履歴"
     >
@@ -135,7 +147,7 @@
     </button>
 
     <button
-      class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
+      class="toolbar-button"
       on:click={handleCopyToClipboard}
       title="クリップボードにコピー (Shift+Cmd+C)"
     >
@@ -144,7 +156,7 @@
     </button>
 
     <button
-      class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
+      class="toolbar-button"
       on:click={handleSaveToMemento}
       title="memento に保存"
     >
@@ -153,7 +165,7 @@
     </button>
 
     <button
-      class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
+      class="toolbar-button"
       on:click={handleFormatCode}
       title="コード整形"
       data-annotate="button-format-code"
@@ -163,13 +175,13 @@
     </button>
 
     <button
-      class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
+      class="toolbar-button"
       on:click={handleCleanText}
       title="テキストをクリーンアップ"
       data-annotate="button-clean-text"
     >
       <i class="bi bi-eraser text-sm"></i>
-      <span class="hidden sm:inline">クリーン</span>
+      <span class="hidden sm:inline">整理</span>
     </button>
 
     <div class="mx-1 w-px h-5 bg-neutral-300 dark:bg-neutral-600"></div>
@@ -181,7 +193,7 @@
     />
 
     <button
-      class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
+      class="toolbar-button"
       on:click={handleTranslate}
       title="翻訳"
       data-annotate="button-translate"
@@ -193,7 +205,7 @@
     <div class="relative">
       <button
         bind:this={readAloudButtonRef}
-        class="flex items-center gap-1 px-2.5 py-1 text-sm rounded transition-colors"
+        class="flex items-center gap-1 px-1.5 py-1 text-sm rounded transition-colors"
         class:text-neutral-700={!isReadingAloud}
         class:hover:bg-neutral-200={!isReadingAloud}
         class:active:bg-neutral-300={!isReadingAloud}
@@ -218,14 +230,14 @@
       {#if showReadAloudMenu && !isReadingAloud}
         <div class="absolute top-full left-0 mt-1 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-600 rounded shadow-lg z-50 min-w-max">
           <button
-            class="flex items-center gap-2 px-3 py-2 text-sm text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 w-full text-left"
+            class="menu-button"
             on:click={() => handleReadAloud('browser')}
           >
             <i class="bi bi-browser-edge text-sm"></i>
             ブラウザ音声
           </button>
           <button
-            class="flex items-center gap-2 px-3 py-2 text-sm text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-700 w-full text-left"
+            class="menu-button"
             on:click={() => handleReadAloud('gemini')}
           >
             <i class="bi bi-stars text-sm"></i>
@@ -236,7 +248,7 @@
     </div>
 
     <button
-      class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
+      class="toolbar-button"
       on:click={handleOpenClipboardPalette}
       title="クリップボードパレット"
       data-annotate="button-clipboard-palette"
@@ -245,9 +257,9 @@
       <span class="hidden sm:inline">palette</span>
     </button>
   </div>
-  <div class="flex gap-1 items-center">
+  <div class="flex gap-1 items-center pe-1">
     <button
-      class="flex items-center gap-1 px-2.5 py-1 text-sm text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600"
+      class="toolbar-button"
       on:click={handleShowHelp}
       title="ヘルプ"
     >
