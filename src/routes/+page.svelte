@@ -37,6 +37,7 @@
   let isLoadingLLM = $state(false); // LLM 通信中フラグ
   let isLoadingAutoComplete = $state(false); // 自動補完通信中フラグ
   let isLoadingTranslate = $state(false); // 翻訳通信中フラグ
+  let isLoadingClean = $state(false); // クリーン通信中フラグ
   let isLoadingReadAloud = $state(false); // 読み上げ通信中フラグ
   let isReadingAloud = $state(false); // 読み上げ実行中フラグ
   
@@ -44,7 +45,7 @@
   const snackbarState = $derived($snackbarStore);
   
   // 統合された通信インジケーター状態
-  const isLoading = $derived(isLoadingLLM || isLoadingAutoComplete || isLoadingTranslate || isLoadingReadAloud);
+  const isLoading = $derived(isLoadingLLM || isLoadingAutoComplete || isLoadingTranslate || isLoadingClean || isLoadingReadAloud);
   
   // 初期化
   onMount(() => {
@@ -368,7 +369,7 @@
   // 翻訳機能
   async function handleTranslate() {
     if (isLoadingTranslate) return;
-    
+
     const text = content.trim();
     if (!text) {
       showSnackbar('翻訳する内容を入力してください');
@@ -378,21 +379,52 @@
     try {
       isLoadingTranslate = true;
       const translatedText = await invoke('translate_text', { text });
-      
+
       // 翻訳結果をエディターに設定
       content = translatedText;
       editorContentStore.set(translatedText);
       isDirty = true;
-      
+
       // 自動保存をトリガー
       handleContentChange({ detail: { value: translatedText } } as CustomEvent);
-      
+
       showSnackbar('翻訳が完了しました');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       showSnackbar(`翻訳に失敗しました: ${errorMessage}`);
     } finally {
       isLoadingTranslate = false;
+    }
+  }
+
+  // クリーン機能
+  async function handleCleanText() {
+    if (isLoadingClean) return;
+
+    const text = content.trim();
+    if (!text) {
+      showSnackbar('クリーンアップする内容を入力してください');
+      return;
+    }
+
+    try {
+      isLoadingClean = true;
+      const cleanedText = await invoke('clean_text', { text });
+
+      // クリーンアップ結果をエディターに設定
+      content = cleanedText;
+      editorContentStore.set(cleanedText);
+      isDirty = true;
+
+      // 自動保存をトリガー
+      handleContentChange({ detail: { value: cleanedText } } as CustomEvent);
+
+      showSnackbar('テキストのクリーンアップが完了しました');
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      showSnackbar(`クリーンアップに失敗しました: ${errorMessage}`);
+    } finally {
+      isLoadingClean = false;
     }
   }
 
@@ -640,6 +672,7 @@
     on:copyToClipboard={handleCopyToClipboard}
     on:saveToMemento={handleSaveToMemento}
     on:formatCode={handleFormatCode}
+    on:cleanText={handleCleanText}
     on:startVoiceInput={handleStartVoiceInput}
     on:stopVoiceInput={handleStopVoiceInput}
     on:translate={handleTranslate}

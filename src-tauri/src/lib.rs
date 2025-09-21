@@ -338,16 +338,51 @@ This project will not be made public because it has integration functionality wi
     }
 }
 
+#[tauri::command]
+async fn clean_text(
+    text: String,
+) -> Result<String, String> {
+    let config = load_config()?;
+    let api_key = config.google_gemini_api_key
+        .ok_or("GOOGLE_GEMINI_API_KEY not found in config file")?;
+
+    let prompt = format!("ユーザーの入力したテキストから、罫線や余分なインデント等を除去し、意味のある内容のみに修正してください。\n\n例えば、シェルスクリプトやSQLの場合は、そのまま対話シェルに貼り付けて実行できる状態にしてください。\n\n入力されたテキスト:\n{}", text.trim());
+
+    let request_body = GeminiRequest {
+        contents: vec![GeminiContent {
+            parts: vec![GeminiPart {
+                text: prompt,
+            }],
+        }],
+        generation_config: Some(GeminiGenerationConfig {
+            temperature: 0.1,
+            max_output_tokens: 4000,
+        }),
+    };
+
+    let gemini_response = call_gemini_api(&api_key, "gemini-2.0-flash-exp", &request_body).await?;
+
+    if let Some(candidate) = gemini_response.candidates.first() {
+        if let Some(part) = candidate.content.parts.first() {
+            Ok(part.text.trim().to_string())
+        } else {
+            Err("No text found in response".to_string())
+        }
+    } else {
+        Err("No candidates found in response".to_string())
+    }
+}
+
 // 言語判定関数
 fn detect_language(text: &str) -> String {
     let text = text.trim();
     if text.is_empty() {
         return "unknown".to_string();
     }
-    
+
     // 日本語文字（ひらがな、カタカナ、漢字）の正規表現
     let japanese_regex = Regex::new(r"[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]").unwrap();
-    
+
     // 日本語文字が含まれていれば日本語
     if japanese_regex.is_match(text) {
         "ja".to_string()
@@ -370,10 +405,10 @@ fn group_sections_by_language(sections: Vec<String>) -> Vec<(String, String)> {
     let mut grouped = Vec::new();
     let mut current_lang = String::new();
     let mut current_text = String::new();
-    
+
     for section in sections {
         let lang = detect_language(&section);
-        
+
         if lang == current_lang && !current_lang.is_empty() {
             // 同じ言語なら追加
             if !current_text.is_empty() {
@@ -389,12 +424,12 @@ fn group_sections_by_language(sections: Vec<String>) -> Vec<(String, String)> {
             current_text = section;
         }
     }
-    
+
     // 最後のグループを追加
     if !current_text.is_empty() {
         grouped.push((current_lang, current_text));
     }
-    
+
     grouped
 }
 
@@ -423,10 +458,10 @@ async fn read_text_aloud(
 ) -> Result<Vec<(String, String)>, String> {
     // テキストを文節に分割
     let sections = split_into_sections(&text);
-    
+
     // 言語ごとにグループ化
     let grouped_sections = group_sections_by_language(sections);
-    
+
     Ok(grouped_sections)
 }
 
@@ -434,15 +469,15 @@ async fn read_text_aloud(
 async fn open_clipboard_palette(content: String) -> Result<(), String> {
     use std::process::Command;
     use std::io::Write;
-    
+
     let home_dir = dirs::home_dir().ok_or("Could not find home directory")?;
     let clipboard_palette_path = home_dir.join("home-files").join("bin").join("clipboard-palette");
-    
+
     // clipboard-palette のパスが存在するかチェック
     if !clipboard_palette_path.exists() {
         return Err(format!("clipboard-palette not found at {:?}", clipboard_palette_path));
     }
-    
+
     // プロセスを起動して標準入力にコンテンツを送信
     let mut child = Command::new(&clipboard_palette_path)
         .arg("--split-empty-line")
@@ -451,20 +486,20 @@ async fn open_clipboard_palette(content: String) -> Result<(), String> {
         .stderr(std::process::Stdio::null())
         .spawn()
         .map_err(|e| format!("Failed to start clipboard-palette: {}", e))?;
-    
+
     // 標準入力にコンテンツを書き込み
     if let Some(stdin) = child.stdin.as_mut() {
         stdin.write_all(content.as_bytes())
             .map_err(|e| format!("Failed to write to clipboard-palette stdin: {}", e))?;
     }
-    
+
     // プロセスの完了を待機（別スレッドで実行）
     std::thread::spawn(move || {
         if let Err(e) = child.wait() {
             eprintln!("clipboard-palette process error: {}", e);
         }
     });
-    
+
     Ok(())
 }
 
@@ -474,7 +509,7 @@ async fn generate_speech_gemini(
     voice: Option<String>,
 ) -> Result<(), String> {
     let text_trimmed = text.trim();
-    
+
     // 言語を検出してプロンプトと音声を決定
     let detected_lang = detect_language(text_trimmed);
     let voice_name = voice.unwrap_or_else(|| {
@@ -489,10 +524,10 @@ async fn generate_speech_gemini(
     } else {
         format!("Please read the following English text slowly and clearly at an easy-to-understand pace. Pronounce each word carefully.\n\n{}", text_trimmed)
     };
-    
+
     // キャッシュキーを生成（プロンプト + 音声名）
     let cache_key = format!("{}:{}", speech_prompt, voice_name);
-    
+
     // キャッシュから既存のオーディオデータを確認
     let cache = get_audio_cache();
     let cached_audio = {
@@ -504,13 +539,13 @@ async fn generate_speech_gemini(
             }
         }
     };
-    
+
     let wav_data = if let Some(cached_data) = cached_audio {
         println!("Using cached audio for: {}", text_trimmed);
         cached_data
     } else {
         println!("Generating new audio for: {}", text_trimmed);
-        
+
         // 設定ファイルから API キーを取得
         let config = load_config()?;
         let api_key = config.google_gemini_api_key
@@ -606,13 +641,13 @@ async fn generate_speech_gemini(
         {
             let mut writer = hound::WavWriter::new(&mut wav_buffer, spec)
                 .map_err(|e| format!("Failed to create WAV writer: {}", e))?;
-            
+
             // PCMサンプルを書き込み
             for sample in pcm_samples {
                 writer.write_sample(sample)
                     .map_err(|e| format!("Failed to write sample: {}", e))?;
             }
-            
+
             // WAVファイルを完成させる
             writer.finalize()
                 .map_err(|e| format!("Failed to finalize WAV file: {}", e))?;
@@ -620,7 +655,7 @@ async fn generate_speech_gemini(
 
         // WAVデータを取得してキャッシュに保存
         let wav_data = wav_buffer.into_inner();
-        
+
         // キャッシュに保存
         match cache.lock() {
             Ok(mut cache_map) => {
@@ -631,7 +666,7 @@ async fn generate_speech_gemini(
                 eprintln!("Failed to cache audio: {}", e);
             }
         }
-        
+
         wav_data
     };
 
@@ -639,7 +674,7 @@ async fn generate_speech_gemini(
     std::thread::spawn(move || {
         // rodio で音声を再生
         use rodio::{Decoder, OutputStream, Sink};
-        
+
         // 出力ストリームを作成
         let (_stream, stream_handle) = match OutputStream::try_default() {
             Ok(v) => v,
@@ -648,7 +683,7 @@ async fn generate_speech_gemini(
                 return;
             }
         };
-        
+
         // シンクを作成
         let sink = match Sink::try_new(&stream_handle) {
             Ok(v) => v,
@@ -657,7 +692,7 @@ async fn generate_speech_gemini(
                 return;
             }
         };
-        
+
         // WAVデータをデコードして再生
         let cursor = Cursor::new(wav_data);
         let source = match Decoder::new(cursor) {
@@ -667,13 +702,13 @@ async fn generate_speech_gemini(
                 return;
             }
         };
-        
+
         sink.append(source);
-        
+
         // 再生が完了するまで待つ
         sink.sleep_until_end();
     });
-    
+
     // すぐに戻る（非ブロッキング）
     Ok(())
 }
@@ -689,11 +724,12 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_http::init())
         .invoke_handler(tauri::generate_handler![
-            greet, 
-            create_memento_note, 
+            greet,
+            create_memento_note,
             get_text_suggestion,
             ask_llm,
             translate_text,
+            clean_text,
             read_text_aloud,
             generate_speech_gemini,
             clear_audio_cache,
