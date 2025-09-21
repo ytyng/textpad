@@ -53,6 +53,7 @@ struct MementoCreateResponse {
 struct GeminiRequest {
     contents: Vec<GeminiContent>,
     generation_config: Option<GeminiGenerationConfig>,
+    system_instruction: Option<GeminiContent>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -112,15 +113,17 @@ fn load_config() -> Result<Config, String> {
 
 // 共通の Gemini API 呼び出し処理
 async fn call_gemini_api(
-    api_key: &str,
-    model: &str,
     request_body: &GeminiRequest,
 ) -> Result<GeminiResponse, String> {
+    let config = load_config()?;
+    let api_key = config.google_gemini_api_key
+        .ok_or("GOOGLE_GEMINI_API_KEY not found in config file")?;
+
     let client = get_http_client();
-    let api_url = format!("https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent", model);
+    let api_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
 
     let response = client
-        .post(&api_url)
+        .post(api_url)
         .header("Content-Type", "application/json")
         .header("x-goog-api-key", api_key)
         .json(request_body)
@@ -203,25 +206,26 @@ async fn create_memento_note(
 async fn get_text_suggestion(
     text: String,
 ) -> Result<String, String> {
-    let config = load_config()?;
-    let api_key = config.google_gemini_api_key
-        .ok_or("GOOGLE_GEMINI_API_KEY not found in config file")?;
-
-    let prompt = format!("以下のテキストの続きを自然に書いてください。このテキストは、プログラミングの修正指示をAIエージェントに指示するためのものです。元のテキストは含めず、続きの部分のみを返してください。\n\nテキスト:\n{}", text.trim());
+    let system_instruction = "以下のテキストの続きを自然に書いてください。このテキストは、プログラミングの修正指示をAIエージェントに指示するためのものです。元のテキストは含めず、続きの部分のみを返してください。";
 
     let request_body = GeminiRequest {
         contents: vec![GeminiContent {
             parts: vec![GeminiPart {
-                text: prompt,
+                text: text.trim().to_string(),
             }],
         }],
         generation_config: Some(GeminiGenerationConfig {
             temperature: 0.7,
             max_output_tokens: 100,
         }),
+        system_instruction: Some(GeminiContent {
+            parts: vec![GeminiPart {
+                text: system_instruction.to_string(),
+            }],
+        }),
     };
 
-    let gemini_response = call_gemini_api(&api_key, "gemini-2.0-flash-exp", &request_body).await?;
+    let gemini_response = call_gemini_api(&request_body).await?;
 
     if let Some(candidate) = gemini_response.candidates.first() {
         if let Some(part) = candidate.content.parts.first() {
@@ -238,25 +242,26 @@ async fn get_text_suggestion(
 async fn ask_llm(
     question: String,
 ) -> Result<String, String> {
-    let config = load_config()?;
-    let api_key = config.google_gemini_api_key
-        .ok_or("GOOGLE_GEMINI_API_KEY not found in config file")?;
-
-    let prompt = format!("以下の質問に日本語で丁寧に回答してください。\n\n質問: {}", question.trim());
+    let system_instruction = "以下の質問に日本語で丁寧に回答してください。";
 
     let request_body = GeminiRequest {
         contents: vec![GeminiContent {
             parts: vec![GeminiPart {
-                text: prompt,
+                text: question.trim().to_string(),
             }],
         }],
         generation_config: Some(GeminiGenerationConfig {
             temperature: 0.7,
             max_output_tokens: 1000,
         }),
+        system_instruction: Some(GeminiContent {
+            parts: vec![GeminiPart {
+                text: system_instruction.to_string(),
+            }],
+        }),
     };
 
-    let gemini_response = call_gemini_api(&api_key, "gemini-2.0-flash-exp", &request_body).await?;
+    let gemini_response = call_gemini_api(&request_body).await?;
 
     if let Some(candidate) = gemini_response.candidates.first() {
         if let Some(part) = candidate.content.parts.first() {
@@ -273,11 +278,7 @@ async fn ask_llm(
 async fn translate_text(
     text: String,
 ) -> Result<String, String> {
-    let config = load_config()?;
-    let api_key = config.google_gemini_api_key
-        .ok_or("GOOGLE_GEMINI_API_KEY not found in config file")?;
-
-    let prompt = format!(r#"- 入力された文章を、「改行2つ」(つまり「空行」)で区切って、文節としてください。
+    let system_instruction = r#"- 入力された文章を、「改行2つ」(つまり「空行」)で区切って、文節としてください。
 - 各文節を英語もしくは日本語に翻訳し、翻訳した文章をその文節と次の文節の間に入れてください。
 - 日本語であれば英語に、英語であれば日本語に翻訳してください。
 
@@ -306,26 +307,26 @@ TextPad is a simple text editor app built with Tauri + SvelteKit.
 このプロジェクトは、 memento との連携機能があるため、public にはしない。
 
 This project will not be made public because it has integration functionality with memento.
-```
-
----
-
-入力された文章:
-{}"#, text.trim());
+```"#;
 
     let request_body = GeminiRequest {
         contents: vec![GeminiContent {
             parts: vec![GeminiPart {
-                text: prompt,
+                text: text.trim().to_string(),
             }],
         }],
         generation_config: Some(GeminiGenerationConfig {
             temperature: 0.3,
             max_output_tokens: 4000,
         }),
+        system_instruction: Some(GeminiContent {
+            parts: vec![GeminiPart {
+                text: system_instruction.to_string(),
+            }],
+        }),
     };
 
-    let gemini_response = call_gemini_api(&api_key, "gemini-2.0-flash-exp", &request_body).await?;
+    let gemini_response = call_gemini_api(&request_body).await?;
 
     if let Some(candidate) = gemini_response.candidates.first() {
         if let Some(part) = candidate.content.parts.first() {
@@ -342,25 +343,26 @@ This project will not be made public because it has integration functionality wi
 async fn clean_text(
     text: String,
 ) -> Result<String, String> {
-    let config = load_config()?;
-    let api_key = config.google_gemini_api_key
-        .ok_or("GOOGLE_GEMINI_API_KEY not found in config file")?;
-
-    let prompt = format!("ユーザーの入力したテキストから、罫線や余分なインデント等を除去し、意味のある内容のみに修正してください。\n\n例えば、シェルスクリプトやSQLの場合は、そのまま対話シェルに貼り付けて実行できる状態にしてください。\n\n入力されたテキスト:\n{}", text.trim());
+    let system_instruction = "ユーザーの入力したテキストから、罫線や余分なインデント等を除去し、意味のある内容のみに修正してください。\n\n例えば、シェルスクリプトやSQLの場合は、そのまま対話シェルに貼り付けて実行できる状態にしてください。\n\n結果は、クリーンアップしたテキストのみを返してください。自然言語での返答は不要です。また、テキストを '```' で囲ってはいけません。";
 
     let request_body = GeminiRequest {
         contents: vec![GeminiContent {
             parts: vec![GeminiPart {
-                text: prompt,
+                text: text.trim().to_string(),
             }],
         }],
         generation_config: Some(GeminiGenerationConfig {
             temperature: 0.1,
             max_output_tokens: 4000,
         }),
+        system_instruction: Some(GeminiContent {
+            parts: vec![GeminiPart {
+                text: system_instruction.to_string(),
+            }],
+        }),
     };
 
-    let gemini_response = call_gemini_api(&api_key, "gemini-2.0-flash-exp", &request_body).await?;
+    let gemini_response = call_gemini_api(&request_body).await?;
 
     if let Some(candidate) = gemini_response.candidates.first() {
         if let Some(part) = candidate.content.parts.first() {
