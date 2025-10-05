@@ -1,0 +1,5 @@
+packages:
+  - '.'
+
+# Avoid downloading too new releases (wait 2 weeks)
+minimumReleaseAge: 20160
