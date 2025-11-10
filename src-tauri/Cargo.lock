@@ -3821,10 +3821,12 @@ dependencies = [
  "system-configuration 0.5.1",
  "tokio",
  "tokio-native-tls",
+ "tokio-util",
  "tower-service",
  "url",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "wasm-streams",
  "web-sys",
  "winreg 0.50.0",
 ]
@@ -5067,13 +5069,14 @@ dependencies = [
 
 [[package]]
 name = "textpad"
-version = "0.2.2"
+version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
  "block",
  "cocoa",
  "core-foundation 0.9.4",
  "dirs 5.0.1",
+ "futures-util",
  "hound",
  "objc",
  "objc_id",

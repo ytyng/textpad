@@ -82,12 +82,60 @@ struct GeminiCandidate {
     content: GeminiContent,
 }
 
+// Anthropic API 用の構造体
+#[derive(Serialize, Deserialize)]
+struct AnthropicRequest {
+    model: String,
+    messages: Vec<AnthropicMessage>,
+    max_tokens: u32,
+    system: Option<String>,
+    stream: bool,
+    temperature: f32,
+}
+
+#[derive(Serialize, Deserialize)]
+struct AnthropicMessage {
+    role: String,
+    content: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct AnthropicResponse {
+    content: Vec<AnthropicContentBlock>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct AnthropicContentBlock {
+    #[serde(rename = "type")]
+    content_type: String,
+    text: Option<String>,
+}
+
+// ストリーミング用のイベント構造体
+#[derive(Serialize, Deserialize)]
+struct AnthropicStreamEvent {
+    #[serde(rename = "type")]
+    event_type: String,
+    delta: Option<AnthropicDelta>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct AnthropicDelta {
+    #[serde(rename = "type")]
+    delta_type: Option<String>,
+    text: Option<String>,
+}
+
 #[derive(Serialize, Deserialize)]
 struct Config {
     #[serde(rename = "GOOGLE_GEMINI_API_KEY")]
     google_gemini_api_key: Option<String>,
     #[serde(rename = "D_YTYNG_API_TOKEN")]
     d_ytyng_api_token: Option<String>,
+    #[serde(rename = "ANTHROPIC_API_KEY")]
+    anthropic_api_key: Option<String>,
+    #[serde(rename = "LLM_PROVIDER")]
+    llm_provider: Option<String>,
 }
 
 // config.yaml を読み込む
@@ -99,6 +147,8 @@ fn load_config() -> Result<Config, String> {
         return Ok(Config {
             google_gemini_api_key: None,
             d_ytyng_api_token: None,
+            anthropic_api_key: None,
+            llm_provider: None,
         });
     }
 
@@ -206,35 +256,52 @@ async fn create_memento_note(
 async fn get_text_suggestion(
     text: String,
 ) -> Result<String, String> {
+    let config = load_config().map_err(|e| e.to_string())?;
+    let provider = config.llm_provider.as_deref().unwrap_or("anthropic");
+
     let system_instruction = "以下のテキストの続きを自然に書いてください。このテキストは、プログラミングの修正指示をAIエージェントに指示するためのものです。元のテキストは含めず、続きの部分のみを返してください。";
 
-    let request_body = GeminiRequest {
-        contents: vec![GeminiContent {
-            parts: vec![GeminiPart {
-                text: text.trim().to_string(),
-            }],
-        }],
-        generation_config: Some(GeminiGenerationConfig {
-            temperature: 0.7,
-            max_output_tokens: 100,
-        }),
-        system_instruction: Some(GeminiContent {
-            parts: vec![GeminiPart {
-                text: system_instruction.to_string(),
-            }],
-        }),
-    };
-
-    let gemini_response = call_gemini_api(&request_body).await?;
-
-    if let Some(candidate) = gemini_response.candidates.first() {
-        if let Some(part) = candidate.content.parts.first() {
-            Ok(part.text.trim().to_string())
-        } else {
-            Err("No text found in response".to_string())
+    match provider {
+        "anthropic" => {
+            query_anthropic_stream(
+                text.trim().to_string(),
+                100,
+                0.7,
+                Some(system_instruction.to_string()),
+            )
+            .await
         }
-    } else {
-        Err("No candidates found in response".to_string())
+        "gemini" => {
+            let request_body = GeminiRequest {
+                contents: vec![GeminiContent {
+                    parts: vec![GeminiPart {
+                        text: text.trim().to_string(),
+                    }],
+                }],
+                generation_config: Some(GeminiGenerationConfig {
+                    temperature: 0.7,
+                    max_output_tokens: 100,
+                }),
+                system_instruction: Some(GeminiContent {
+                    parts: vec![GeminiPart {
+                        text: system_instruction.to_string(),
+                    }],
+                }),
+            };
+
+            let gemini_response = call_gemini_api(&request_body).await?;
+
+            if let Some(candidate) = gemini_response.candidates.first() {
+                if let Some(part) = candidate.content.parts.first() {
+                    Ok(part.text.trim().to_string())
+                } else {
+                    Err("No text found in response".to_string())
+                }
+            } else {
+                Err("No candidates found in response".to_string())
+            }
+        }
+        _ => Err(format!("Unknown LLM provider: {}", provider)),
     }
 }
 
@@ -242,35 +309,52 @@ async fn get_text_suggestion(
 async fn ask_llm(
     question: String,
 ) -> Result<String, String> {
+    let config = load_config().map_err(|e| e.to_string())?;
+    let provider = config.llm_provider.as_deref().unwrap_or("anthropic");
+
     let system_instruction = "以下の質問に日本語で丁寧に回答してください。";
 
-    let request_body = GeminiRequest {
-        contents: vec![GeminiContent {
-            parts: vec![GeminiPart {
-                text: question.trim().to_string(),
-            }],
-        }],
-        generation_config: Some(GeminiGenerationConfig {
-            temperature: 0.7,
-            max_output_tokens: 1000,
-        }),
-        system_instruction: Some(GeminiContent {
-            parts: vec![GeminiPart {
-                text: system_instruction.to_string(),
-            }],
-        }),
-    };
-
-    let gemini_response = call_gemini_api(&request_body).await?;
-
-    if let Some(candidate) = gemini_response.candidates.first() {
-        if let Some(part) = candidate.content.parts.first() {
-            Ok(part.text.trim().to_string())
-        } else {
-            Err("No text found in response".to_string())
+    match provider {
+        "anthropic" => {
+            query_anthropic_stream(
+                question.trim().to_string(),
+                1000,
+                0.7,
+                Some(system_instruction.to_string()),
+            )
+            .await
         }
-    } else {
-        Err("No candidates found in response".to_string())
+        "gemini" => {
+            let request_body = GeminiRequest {
+                contents: vec![GeminiContent {
+                    parts: vec![GeminiPart {
+                        text: question.trim().to_string(),
+                    }],
+                }],
+                generation_config: Some(GeminiGenerationConfig {
+                    temperature: 0.7,
+                    max_output_tokens: 1000,
+                }),
+                system_instruction: Some(GeminiContent {
+                    parts: vec![GeminiPart {
+                        text: system_instruction.to_string(),
+                    }],
+                }),
+            };
+
+            let gemini_response = call_gemini_api(&request_body).await?;
+
+            if let Some(candidate) = gemini_response.candidates.first() {
+                if let Some(part) = candidate.content.parts.first() {
+                    Ok(part.text.trim().to_string())
+                } else {
+                    Err("No text found in response".to_string())
+                }
+            } else {
+                Err("No candidates found in response".to_string())
+            }
+        }
+        _ => Err(format!("Unknown LLM provider: {}", provider)),
     }
 }
 
@@ -278,7 +362,26 @@ async fn ask_llm(
 async fn translate_text(
     text: String,
 ) -> Result<String, String> {
-    let system_instruction = r#"- 入力された文章を、「改行2つ」(つまり「空行」)で区切って、文節としてください。
+    let config = load_config().map_err(|e| e.to_string())?;
+    let provider = config.llm_provider.as_deref().unwrap_or("anthropic");
+
+    // 日本語の文字が含まれているかチェック (簡易判定)
+    let contains_japanese = text.chars().any(|c| {
+        ('\u{3040}'..='\u{309F}').contains(&c) // ひらがな
+            || ('\u{30A0}'..='\u{30FF}').contains(&c) // カタカナ
+            || ('\u{4E00}'..='\u{9FFF}').contains(&c) // 漢字
+    });
+
+    let direction = if contains_japanese {
+        "ja_to_en"
+    } else {
+        "en_to_ja"
+    };
+
+    match provider {
+        "anthropic" => translate_text_anthropic(text.trim().to_string(), direction.to_string()).await,
+        "gemini" => {
+            let system_instruction = r#"- 入力された文章を、「改行2つ」(つまり「空行」)で区切って、文節としてください。
 - 各文節を英語もしくは日本語に翻訳し、翻訳した文章をその文節と次の文節の間に入れてください。
 - 日本語であれば英語に、英語であれば日本語に翻訳してください。
 
@@ -309,33 +412,36 @@ TextPad is a simple text editor app built with Tauri + SvelteKit.
 This project will not be made public because it has integration functionality with memento.
 ```"#;
 
-    let request_body = GeminiRequest {
-        contents: vec![GeminiContent {
-            parts: vec![GeminiPart {
-                text: text.trim().to_string(),
-            }],
-        }],
-        generation_config: Some(GeminiGenerationConfig {
-            temperature: 0.3,
-            max_output_tokens: 4000,
-        }),
-        system_instruction: Some(GeminiContent {
-            parts: vec![GeminiPart {
-                text: system_instruction.to_string(),
-            }],
-        }),
-    };
+            let request_body = GeminiRequest {
+                contents: vec![GeminiContent {
+                    parts: vec![GeminiPart {
+                        text: text.trim().to_string(),
+                    }],
+                }],
+                generation_config: Some(GeminiGenerationConfig {
+                    temperature: 0.3,
+                    max_output_tokens: 4000,
+                }),
+                system_instruction: Some(GeminiContent {
+                    parts: vec![GeminiPart {
+                        text: system_instruction.to_string(),
+                    }],
+                }),
+            };
 
-    let gemini_response = call_gemini_api(&request_body).await?;
+            let gemini_response = call_gemini_api(&request_body).await?;
 
-    if let Some(candidate) = gemini_response.candidates.first() {
-        if let Some(part) = candidate.content.parts.first() {
-            Ok(part.text.trim().to_string())
-        } else {
-            Err("No text found in response".to_string())
+            if let Some(candidate) = gemini_response.candidates.first() {
+                if let Some(part) = candidate.content.parts.first() {
+                    Ok(part.text.trim().to_string())
+                } else {
+                    Err("No text found in response".to_string())
+                }
+            } else {
+                Err("No candidates found in response".to_string())
+            }
         }
-    } else {
-        Err("No candidates found in response".to_string())
+        _ => Err(format!("Unknown LLM provider: {}", provider)),
     }
 }
 
@@ -343,35 +449,44 @@ This project will not be made public because it has integration functionality wi
 async fn clean_text(
     text: String,
 ) -> Result<String, String> {
-    let system_instruction = "ユーザーの入力したテキストから、罫線や余分なインデント等を除去し、意味のある内容のみに修正してください。\n\n例えば、シェルスクリプトやSQLの場合は、そのまま対話シェルに貼り付けて実行できる状態にしてください。\n\n結果は、クリーンアップしたテキストのみを返してください。自然言語での返答は不要です。また、テキストを '```' で囲ってはいけません。";
+    let config = load_config().map_err(|e| e.to_string())?;
+    let provider = config.llm_provider.as_deref().unwrap_or("anthropic");
 
-    let request_body = GeminiRequest {
-        contents: vec![GeminiContent {
-            parts: vec![GeminiPart {
-                text: text.trim().to_string(),
-            }],
-        }],
-        generation_config: Some(GeminiGenerationConfig {
-            temperature: 0.1,
-            max_output_tokens: 4000,
-        }),
-        system_instruction: Some(GeminiContent {
-            parts: vec![GeminiPart {
-                text: system_instruction.to_string(),
-            }],
-        }),
-    };
+    match provider {
+        "anthropic" => clean_text_anthropic(text.trim().to_string()).await,
+        "gemini" => {
+            let system_instruction = "ユーザーの入力したテキストから、罫線や余分なインデント等を除去し、意味のある内容のみに修正してください。\n\n例えば、シェルスクリプトやSQLの場合は、そのまま対話シェルに貼り付けて実行できる状態にしてください。\n\n結果は、クリーンアップしたテキストのみを返してください。自然言語での返答は不要です。また、テキストを '```' で囲ってはいけません。";
 
-    let gemini_response = call_gemini_api(&request_body).await?;
+            let request_body = GeminiRequest {
+                contents: vec![GeminiContent {
+                    parts: vec![GeminiPart {
+                        text: text.trim().to_string(),
+                    }],
+                }],
+                generation_config: Some(GeminiGenerationConfig {
+                    temperature: 0.1,
+                    max_output_tokens: 4000,
+                }),
+                system_instruction: Some(GeminiContent {
+                    parts: vec![GeminiPart {
+                        text: system_instruction.to_string(),
+                    }],
+                }),
+            };
 
-    if let Some(candidate) = gemini_response.candidates.first() {
-        if let Some(part) = candidate.content.parts.first() {
-            Ok(part.text.trim().to_string())
-        } else {
-            Err("No text found in response".to_string())
+            let gemini_response = call_gemini_api(&request_body).await?;
+
+            if let Some(candidate) = gemini_response.candidates.first() {
+                if let Some(part) = candidate.content.parts.first() {
+                    Ok(part.text.trim().to_string())
+                } else {
+                    Err("No text found in response".to_string())
+                }
+            } else {
+                Err("No candidates found in response".to_string())
+            }
         }
-    } else {
-        Err("No candidates found in response".to_string())
+        _ => Err(format!("Unknown LLM provider: {}", provider)),
     }
 }
 
@@ -713,6 +828,238 @@ async fn generate_speech_gemini(
 
     // すぐに戻る（非ブロッキング）
     Ok(())
+}
+
+// Anthropic API を使ったストリーミング処理
+async fn query_anthropic_stream(
+    query: String,
+    max_tokens: u32,
+    temperature: f32,
+    system_message: Option<String>,
+) -> Result<String, String> {
+    let config = load_config().map_err(|e| e.to_string())?;
+    let api_key = config
+        .anthropic_api_key
+        .ok_or("ANTHROPIC_API_KEY not found in config.yaml")?;
+
+    let request_body = AnthropicRequest {
+        model: "claude-haiku-4-5".to_string(),
+        messages: vec![AnthropicMessage {
+            role: "user".to_string(),
+            content: query,
+        }],
+        max_tokens,
+        system: system_message,
+        stream: true,
+        temperature,
+    };
+
+    let client = get_http_client();
+    let response = client
+        .post("https://api.anthropic.com/v1/messages")
+        .header("x-api-key", &api_key)
+        .header("anthropic-version", "2023-06-01")
+        .header("Content-Type", "application/json")
+        .json(&request_body)
+        .send()
+        .await
+        .map_err(|e| format!("Failed to send request to Anthropic API: {}", e))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let error_text = response
+            .text()
+            .await
+            .unwrap_or_else(|_| "Unknown error".to_string());
+        return Err(format!(
+            "Anthropic API request failed with status {}: {}",
+            status, error_text
+        ));
+    }
+
+    // ストリーミングレスポンスを処理
+    use futures_util::StreamExt;
+    let mut stream = response.bytes_stream();
+    let mut result = String::new();
+    let mut buffer = String::new();
+
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| format!("Failed to read stream chunk: {}", e))?;
+        let chunk_str = String::from_utf8_lossy(&chunk);
+        buffer.push_str(&chunk_str);
+
+        // SSE 形式のパース: "event: xxx\ndata: {json}\n\n"
+        loop {
+            if let Some(event_end) = buffer.find("\n\n") {
+                let event_block = buffer[..event_end].to_string();
+                buffer = buffer[event_end + 2..].to_string();
+
+                // "data: " で始まる行を探す
+                for line in event_block.lines() {
+                    if let Some(data) = line.strip_prefix("data: ") {
+                        // JSON パース
+                        if let Ok(event) = serde_json::from_str::<AnthropicStreamEvent>(data) {
+                            if event.event_type == "content_block_delta" {
+                                if let Some(delta) = event.delta {
+                                    if delta.delta_type.as_deref() == Some("text_delta") {
+                                        if let Some(text) = delta.text {
+                                            result.push_str(&text);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                break;
+            }
+        }
+    }
+
+    if result.is_empty() {
+        Err("No content received from Anthropic API".to_string())
+    } else {
+        Ok(result)
+    }
+}
+
+// Anthropic API を使った翻訳 (非ストリーミング)
+async fn translate_text_anthropic(text: String, direction: String) -> Result<String, String> {
+    let config = load_config().map_err(|e| e.to_string())?;
+    let api_key = config
+        .anthropic_api_key
+        .ok_or("ANTHROPIC_API_KEY not found in config.yaml")?;
+
+    let system_message = if direction == "ja_to_en" {
+        "日本語のテキストを英語に翻訳してください。元の文節構造を維持し、改行2つで区切られた各セクションをそれぞれ翻訳してください。"
+    } else {
+        "英語のテキストを日本語に翻訳してください。元の文節構造を維持し、改行2つで区切られた各セクションをそれぞれ翻訳してください。"
+    };
+
+    let request_body = AnthropicRequest {
+        model: "claude-haiku-4-5".to_string(),
+        messages: vec![AnthropicMessage {
+            role: "user".to_string(),
+            content: text,
+        }],
+        max_tokens: 4000,
+        system: Some(system_message.to_string()),
+        stream: false,
+        temperature: 0.3,
+    };
+
+    let client = get_http_client();
+    let response = client
+        .post("https://api.anthropic.com/v1/messages")
+        .header("x-api-key", &api_key)
+        .header("anthropic-version", "2023-06-01")
+        .header("Content-Type", "application/json")
+        .json(&request_body)
+        .send()
+        .await
+        .map_err(|e| format!("Failed to send request to Anthropic API: {}", e))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let error_text = response
+            .text()
+            .await
+            .unwrap_or_else(|_| "Unknown error".to_string());
+        return Err(format!(
+            "Anthropic API request failed with status {}: {}",
+            status, error_text
+        ));
+    }
+
+    let api_response: AnthropicResponse = response
+        .json()
+        .await
+        .map_err(|e| format!("Failed to parse Anthropic API response: {}", e))?;
+
+    // content から text を抽出
+    let translated_text = api_response
+        .content
+        .iter()
+        .filter_map(|block| block.text.clone())
+        .collect::<Vec<String>>()
+        .join("");
+
+    if translated_text.is_empty() {
+        Err("No translation content received from Anthropic API".to_string())
+    } else {
+        Ok(translated_text)
+    }
+}
+
+// Anthropic API を使ったテキストクリーンアップ (非ストリーミング)
+async fn clean_text_anthropic(text: String) -> Result<String, String> {
+    let config = load_config().map_err(|e| e.to_string())?;
+    let api_key = config
+        .anthropic_api_key
+        .ok_or("ANTHROPIC_API_KEY not found in config.yaml")?;
+
+    let system_message = "以下の処理を行ってください:
+1. 罫線 (─, │, ┌, ┐, └, ┘, ├, ┤, ┬, ┴, ┼ など) を削除
+2. 余分なインデントを削除
+3. シェルスクリプトや SQL のような構造化されたコードであれば、適切に整形
+4. 元のテキストの意味や構造は可能な限り保持
+
+処理後のテキストのみを返してください。説明は不要です。";
+
+    let request_body = AnthropicRequest {
+        model: "claude-haiku-4-5".to_string(),
+        messages: vec![AnthropicMessage {
+            role: "user".to_string(),
+            content: text,
+        }],
+        max_tokens: 4000,
+        system: Some(system_message.to_string()),
+        stream: false,
+        temperature: 0.1,
+    };
+
+    let client = get_http_client();
+    let response = client
+        .post("https://api.anthropic.com/v1/messages")
+        .header("x-api-key", &api_key)
+        .header("anthropic-version", "2023-06-01")
+        .header("Content-Type", "application/json")
+        .json(&request_body)
+        .send()
+        .await
+        .map_err(|e| format!("Failed to send request to Anthropic API: {}", e))?;
+
+    if !response.status().is_success() {
+        let status = response.status();
+        let error_text = response
+            .text()
+            .await
+            .unwrap_or_else(|_| "Unknown error".to_string());
+        return Err(format!(
+            "Anthropic API request failed with status {}: {}",
+            status, error_text
+        ));
+    }
+
+    let api_response: AnthropicResponse = response
+        .json()
+        .await
+        .map_err(|e| format!("Failed to parse Anthropic API response: {}", e))?;
+
+    // content から text を抽出
+    let cleaned_text = api_response
+        .content
+        .iter()
+        .filter_map(|block| block.text.clone())
+        .collect::<Vec<String>>()
+        .join("");
+
+    if cleaned_text.is_empty() {
+        Err("No cleaned content received from Anthropic API".to_string())
+    } else {
+        Ok(cleaned_text)
+    }
 }
 
 

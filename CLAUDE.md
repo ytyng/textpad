@@ -60,21 +60,35 @@ D_YTYNG_API_TOKEN: "あなたのトークン"
 # Google Gemini API キー（AI サジェスト・翻訳・TTS機能用）
 GOOGLE_GEMINI_API_KEY: "あなたのGemini APIキー"
 
+# Anthropic API キー（Claude を使用する場合）
+ANTHROPIC_API_KEY: "あなたのAnthropic APIキー"
+
+# LLM プロバイダー選択（デフォルト: anthropic）
+# "anthropic": Claude Haiku 4.5 を使用（高速・低コスト）
+# "gemini": Google Gemini 2.5 Flash を使用
+LLM_PROVIDER: "anthropic"
+
 # 自動補完機能の有効/無効（デフォルト: true）
 AUTO_COMPLETION_ENABLED: true
 ```
 
 **機能**:
 - **memento 保存**: memento への保存機能で使用
-- **AI サジェスト**: Google Gemini を使った文章補完機能
+- **AI サジェスト**: LLM を使った文章補完機能
   - 1秒のデバウンス処理で API コール頻度を制御
   - 10文字以上の入力で動作
   - Tab キーでサジェスト採用
   - サジェストは半透明で5秒間表示
   - **AUTO_COMPLETION_ENABLED: false** でも Option + Enter で手動補完可能
+  - ストリーミング表示でリアルタイムに結果を受信
 - **翻訳機能**: 日本語⇔英語の自動翻訳
   - 文節ごとに分割して翻訳
   - 元のテキストと翻訳文を並べて表示
+  - 日本語含有率で自動的に翻訳方向を判定
+- **テキストクリーンアップ**: LLM による文章整形
+  - 誤字脱字の修正
+  - 表現の改善
+  - 構造の最適化
 - **読み上げ機能**: 2つの方式を選択可能
   - **ブラウザ音声**: Web Speech API を使用
   - **Gemini TTS**: Gemini 2.5 Flash TTS API を使用（高品質）
@@ -147,7 +161,22 @@ iconutil -c icns /tmp/icon.iconset -o src-tauri/icons/icon.icns
 - **margin_percent**: `10` (Mac での表示に最適化)
 - **size**: `512` (ベースサイズ)
 
-### 最新機能 (v1.2.0)
+### 最新機能
+
+#### 🤖 マルチ LLM プロバイダー対応 (v1.3.0)
+- **Claude Haiku 4.5**: デフォルトの LLM プロバイダー
+  - モデル: `claude-haiku-4-5-20250924`
+  - 高速レスポンス・低コスト
+  - ストリーミング対応で即座にフィードバック
+  - 全ての AI 機能で使用可能
+- **Google Gemini 2.5 Flash**: 従来の LLM プロバイダー
+  - TTS 機能は引き続き Gemini を使用
+  - config.yaml で切り替え可能
+- **実装詳細**:
+  - Anthropic Messages API を使用
+  - Server-Sent Events (SSE) によるストリーミング
+  - content_block_delta イベントからテキスト抽出
+  - 日本語含有率による翻訳方向自動判定
 
 #### 🎵 読み上げ機能 (TTS)
 - **ブラウザ音声**: 標準の Web Speech API
@@ -171,6 +200,7 @@ iconutil -c icns /tmp/icon.iconset -o src-tauri/icons/icon.icns
 - **セキュリティ強化**: API キーの URL 露出を防止
 - **パフォーマンス最適化**: HTTP クライアント共通化
 - **エラーハンドリング**: 統一されたエラー処理
+- **ストリーミング処理**: futures-util を使った非同期ストリーム処理
 
 ### 今後の改善案
 

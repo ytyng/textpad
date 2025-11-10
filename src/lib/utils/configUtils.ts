@@ -4,6 +4,8 @@ import { TEXTPAD_DIR } from './fileUtils';
 export interface Config {
   D_YTYNG_API_TOKEN?: string;
   GOOGLE_GEMINI_API_KEY?: string;
+  ANTHROPIC_API_KEY?: string;
+  LLM_PROVIDER?: string;
   AUTO_COMPLETION_ENABLED?: boolean;
 }
 
@@ -40,6 +42,10 @@ function parseSimpleYaml(yamlContent: string): Config {
       config.D_YTYNG_API_TOKEN = cleanValue;
     } else if (key === 'GOOGLE_GEMINI_API_KEY') {
       config.GOOGLE_GEMINI_API_KEY = cleanValue;
+    } else if (key === 'ANTHROPIC_API_KEY') {
+      config.ANTHROPIC_API_KEY = cleanValue;
+    } else if (key === 'LLM_PROVIDER') {
+      config.LLM_PROVIDER = cleanValue;
     } else if (key === 'AUTO_COMPLETION_ENABLED') {
       config.AUTO_COMPLETION_ENABLED = cleanValue.toLowerCase() === 'true';
     }
