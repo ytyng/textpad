@@ -1,203 +1,214 @@
 # TextPad
 
-シンプルで使いやすいMarkdownテキストエディタ
+A simple and easy-to-use Markdown text editor
 
-## 概要
+## Overview
 
-TextPadは、Tauri + SvelteKit + TypeScriptで構築されたクロスプラットフォーム対応のMarkdownエディタです。
-ホームディレクトリの `.config/textpad` フォルダにファイルを自動保存し、シンプルで直感的な操作でテキスト編集ができます。
+TextPad is a cross-platform Markdown editor built with Tauri + SvelteKit + TypeScript.
+It automatically saves files to the `.config/textpad` folder in your home directory, providing a simple and intuitive text editing experience.
 
-## 主な機能
+## Features
 
-- 📝 Markdown対応のテキストエディタ（Ace Editor使用）
-- 💾 自動保存機能（編集から2秒後に自動保存）
-- 📋 クリップボードへのコピー機能
-- 📁 ファイル一覧表示・切り替え機能
-- 🆕 新規ファイル作成機能（UUID7ベースのファイル名）
-- 🌓 システムのダークモード自動対応
+- 📝 Markdown-enabled text editor (using Ace Editor)
+- 💾 Auto-save feature (saves automatically 2 seconds after editing)
+- 📋 Copy to clipboard
+- 📁 File history list & switching
+- 🆕 New file creation (UUID7-based filenames)
+- 🌓 Automatic dark mode (follows system settings)
 
-### 🤖 AI 機能（Google Gemini 連携）
-- **AIサジェスト**: リアルタイム文章補完
-- **翻訳機能**: 日本語⇔英語の双方向翻訳
-- **読み上げ機能**: 高品質な音声合成（Gemini TTS）
+### 🤖 AI Features (Google Gemini / Anthropic Claude Integration)
+- **AI Suggestions**: Real-time text completion
+- **Translation**: Bidirectional Japanese ⇔ English translation
+- **Text-to-Speech**: High-quality speech synthesis (Gemini TTS)
 
-### 🎤 音声機能
-- **音声入力**: macOS Speech Recognition 使用
-- **音声読み上げ**: ブラウザ音声 / Gemini TTS 選択可能
-- **言語自動判定**: 日本語・英語混在テキスト対応
+### 🎤 Voice Features
+- **Voice Input**: Uses macOS Speech Recognition
+- **Text-to-Speech**: Browser voice / Gemini TTS selectable
+- **Auto Language Detection**: Supports mixed Japanese/English text
 
-### ⌨️ キーボードショートカット
-- `Cmd+N`: 新規ファイル作成
-- `Shift+Cmd+C`: クリップボードにコピー
-- `Cmd+Enter`: AI に質問
-- `Tab`: AI サジェスト採用
-- `Option+Enter`: 手動でAI サジェスト取得
+### ⌨️ Keyboard Shortcuts
+- `Cmd+N`: Create new file
+- `Shift+Cmd+C`: Copy to clipboard
+- `Cmd+Enter`: Ask AI
+- `Tab`: Accept AI suggestion
+- `Option+Enter`: Manually trigger AI suggestion
 
-## 技術スタック
+## Tech Stack
 
-- **フロントエンド**: SvelteKit + TypeScript + Tailwind CSS
-- **バックエンド**: Rust + Tauri v2
-- **エディタ**: Ace Editor
-- **アイコン**: Bootstrap Icons
-- **ファイル管理**: UUID7ベースのファイル名
+- **Frontend**: SvelteKit + TypeScript + Tailwind CSS
+- **Backend**: Rust + Tauri v2
+- **Editor**: Ace Editor
+- **Icons**: Bootstrap Icons
+- **File Management**: UUID7-based filenames
 
-## 開発環境のセットアップ
+## Development Setup
 
-### 必要な環境
+### Prerequisites
 
-- Node.js (v18以上推奨)
-- Rust (最新安定版)
+- Node.js (v18 or later recommended)
+- Rust (latest stable version)
 - Tauri CLI
 
-### インストール手順
+### Installation
 
-1. リポジトリをクローン
+1. Clone the repository
 ```bash
 git clone <repository-url>
 cd textpad
 ```
 
-2. 依存関係をインストール
+2. Install dependencies
 ```bash
-npm install
+pnpm install
 ```
 
-3. 開発サーバー起動
+3. Start development server
 ```bash
-npm run tauri dev
+pnpm run tauri dev
 ```
 
-### ビルド
+### Build
 
-本番用ビルドを作成する場合：
+To create a production build:
 
 ```bash
-npm run tauri build
+pnpm run tauri build
 ```
 
-ビルド成果物は以下に生成されます：
+Build artifacts are generated at:
 - macOS: `src-tauri/target/release/bundle/macos/textpad.app`
 - DMG: `src-tauri/target/release/bundle/dmg/textpad_0.1.0_aarch64.dmg`
 
-## ファイル保存場所
+## File Storage Location
 
-TextPadで作成・編集されたファイルは以下の場所に保存されます：
+Files created and edited in TextPad are saved at:
 
 ```
 $HOME/.config/textpad/
-├── current.md          # 現在編集中のファイル
-├── 01976e7a-xxxx.md   # UUID7形式のファイル名
-├── config.yaml         # 設定ファイル（オプション）
+├── current.md          # Currently editing file
+├── 01976e7a-xxxx.md   # UUID7 format filenames
+├── config.yaml         # Configuration file (optional)
 └── ...
 ```
 
-## 設定ファイル (config.yaml)
+## Configuration (config.yaml)
 
-TextPad は `~/.config/textpad/config.yaml` から設定を読み込みます。現在サポートされている設定項目：
+TextPad reads configuration from `~/.config/textpad/config.yaml`. Currently supported settings:
 
-### memento 連携設定
+### memento Integration
 
-memento への保存機能を利用する場合、API トークンを設定できます：
-
-```yaml
-D_YTYNG_API_TOKEN: "あなたのAPIトークン"
-```
-
-### AI 機能設定
-
-Google Gemini を使った AI 機能（サジェスト・翻訳・TTS）を利用する場合：
+To use the memento save feature, configure your API token:
 
 ```yaml
-GOOGLE_GEMINI_API_KEY: "あなたのGemini APIキー"
-AUTO_COMPLETION_ENABLED: true  # 自動補完の有効/無効（デフォルト: true）
+D_YTYNG_API_TOKEN: "your-api-token"
 ```
 
-**AI 機能の使い方**：
-- **AIサジェスト**: テキスト入力中に自動的にサジェストが表示（1秒のデバウンス）
-- **翻訳機能**: 「翻訳」ボタンで日本語⇔英語の双方向翻訳
-- **読み上げ機能**: 「読み上げ」ボタン（右クリックで方式選択）
-  - ブラウザ音声: 標準の Web Speech API
-  - Gemini TTS: 高品質な AI 音声合成
-- **音声入力**: 「🎤」ボタンで音声をテキストに変換
-- **AI への質問**: `Cmd+Enter` でエディタ内容を AI に質問
+### AI Feature Settings
 
-設定ファイルがない場合は、環境変数からも読み込まれます。
+To use AI features (suggestions, translation, TTS) with Google Gemini or Anthropic Claude:
 
-## 開発者向け情報
+```yaml
+# Anthropic API Key (for Claude)
+ANTHROPIC_API_KEY: "your-anthropic-api-key"
 
-### 推奨IDE設定
+# Google Gemini API Key (for TTS and optional LLM)
+GOOGLE_GEMINI_API_KEY: "your-gemini-api-key"
 
-- [VS Code](https://code.visualstudio.com/) 
+# LLM Provider selection (default: anthropic)
+# "anthropic": Use Claude Haiku 4.5 (fast, low-cost)
+# "gemini": Use Google Gemini 2.5 Flash
+LLM_PROVIDER: "anthropic"
+
+# Auto-completion toggle (default: true)
+AUTO_COMPLETION_ENABLED: true
+```
+
+**How to use AI features**:
+- **AI Suggestions**: Suggestions appear automatically while typing (1-second debounce)
+- **Translation**: Use the "Translate" button for Japanese ⇔ English bidirectional translation
+- **Text-to-Speech**: Use the "Read" button (right-click to select method)
+  - Browser Voice: Standard Web Speech API
+  - Gemini TTS: High-quality AI speech synthesis
+- **Voice Input**: Use the microphone button to convert speech to text
+- **Ask AI**: Press `Cmd+Enter` to ask AI about the editor content
+
+If no config file exists, environment variables are also checked.
+
+## Developer Information
+
+### Recommended IDE Setup
+
+- [VS Code](https://code.visualstudio.com/)
 - [Svelte](https://marketplace.visualstudio.com/items?itemName=svelte.svelte-vscode)
 - [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode)
 - [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
 
-### プロジェクト構成
+### Project Structure
 
 ```
 textpad/
-├── src/                    # SvelteKitフロントエンド
+├── src/                    # SvelteKit frontend
 │   ├── lib/
-│   │   ├── components/     # Svelteコンポーネント
-│   │   ├── stores/         # ストア管理
-│   │   └── utils/          # ユーティリティ関数
-│   └── routes/             # ページルーティング
-├── src-tauri/              # Tauriバックエンド
-│   ├── src/                # Rustソースコード
-│   ├── icons/              # アプリケーションアイコン
-│   └── capabilities/       # 権限設定
-└── static/                 # 静的ファイル
+│   │   ├── components/     # Svelte components
+│   │   ├── stores/         # Store management
+│   │   └── utils/          # Utility functions
+│   └── routes/             # Page routing
+├── src-tauri/              # Tauri backend
+│   ├── src/                # Rust source code
+│   ├── icons/              # Application icons
+│   └── capabilities/       # Permission settings
+└── static/                 # Static files
 ```
 
-### 主要な依存関係
+### Key Dependencies
 
-- `@tauri-apps/plugin-clipboard-manager`: クリップボード操作
-- `@tauri-apps/plugin-fs`: ファイルシステム操作
-- `@tauri-apps/plugin-dialog`: ダイアログ操作
-- `ace-builds`: コードエディタ
-- `uuidv7`: UUID v7生成
-- `tailwindcss`: CSSフレームワーク
+- `@tauri-apps/plugin-clipboard-manager`: Clipboard operations
+- `@tauri-apps/plugin-fs`: File system operations
+- `@tauri-apps/plugin-dialog`: Dialog operations
+- `ace-builds`: Code editor
+- `uuidv7`: UUID v7 generation
+- `tailwindcss`: CSS framework
 
-## アイコンの更新方法
+## Icon Update Instructions
 
-TextPad のアイコンは memento のアイコン生成ツールを使用して作成されています。
+TextPad icons are created using the memento icon generation tool.
 
-### アイコン生成手順
+### Icon Generation Steps
 
-1. memento のアイコンツール (ytyng-mcp) を使用してアイコンを生成：
+1. Generate icon using memento icon tool (ytyng-mcp):
 
 ```bash
-# Claude Code で以下を実行
+# Execute in Claude Code
 mcp__ytyng-mcp__get_icon_creator_url({
   "pictogram": "edit",
   "background_color": "#444444",
-  "pictogram_color": "#ffffff", 
+  "pictogram_color": "#ffffff",
   "margin_percent": 10,
   "size": 512,
   "format": "png"
 })
 ```
 
-2. 生成されたアイコンを各サイズにリサイズ：
+2. Resize the generated icon to various sizes:
 
 ```bash
-# 512x512 のベースアイコンを保存
-curl -o /tmp/new_icon.png "生成されたURL"
+# Save the 512x512 base icon
+curl -o /tmp/new_icon.png "generated-url"
 cp /tmp/new_icon.png src-tauri/icons/icon.png
 
-# 各サイズにリサイズ
+# Resize to each size
 sips -z 128 128 /tmp/new_icon.png --out src-tauri/icons/128x128.png
 sips -z 256 256 /tmp/new_icon.png --out src-tauri/icons/128x128@2x.png
 sips -z 32 32 /tmp/new_icon.png --out src-tauri/icons/32x32.png
 ```
 
-3. Mac 用 icns ファイルを生成：
+3. Generate Mac icns file:
 
 ```bash
-# iconset フォルダを作成
+# Create iconset folder
 mkdir -p /tmp/icon.iconset
 
-# 各サイズを配置
+# Place each size
 cp src-tauri/icons/32x32.png /tmp/icon.iconset/icon_16x16@2x.png
 cp src-tauri/icons/32x32.png /tmp/icon.iconset/icon_32x32.png
 sips -z 64 64 /tmp/new_icon.png --out /tmp/icon.iconset/icon_32x32@2x.png
@@ -208,22 +219,22 @@ cp src-tauri/icons/icon.png /tmp/icon.iconset/icon_256x256@2x.png
 cp src-tauri/icons/icon.png /tmp/icon.iconset/icon_512x512.png
 sips -z 1024 1024 /tmp/new_icon.png --out /tmp/icon.iconset/icon_512x512@2x.png
 
-# icns ファイルを生成
+# Generate icns file
 iconutil -c icns /tmp/icon.iconset -o src-tauri/icons/icon.icns
 ```
 
-### アイコン設定について
+### Icon Settings
 
-- **背景色**: `#444444` (ミディアムグレー)
-- **アイコン色**: `#ffffff` (白)
-- **マージン**: 10% (Mac アプリ表示に最適化)
-- **pictogram**: `edit` (ペンシルアイコン)
+- **Background Color**: `#444444` (medium gray)
+- **Icon Color**: `#ffffff` (white)
+- **Margin**: 10% (optimized for Mac app display)
+- **Pictogram**: `edit` (pencil icon)
 
-## ライセンス
+## License
 
 MIT License
 
-## 作成者
+## Author
 
 ytyng
 

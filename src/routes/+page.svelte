@@ -62,7 +62,7 @@
         }
       }, 100);
     }).catch((error) => {
-      showSnackbar('ファイルの読み込みに失敗しました');
+      showSnackbar('Failed to load file');
     });
     
     // 音声認識結果のイベントリスナー
@@ -100,7 +100,7 @@
     listen('speech-recognition-error', (event) => {
       isListening = false;
       interimTranscript = '';
-      showSnackbar('音声認識でエラーが発生しました');
+      showSnackbar('Voice recognition error occurred');
     });
     
     // キーボードショートカットの設定
@@ -167,8 +167,8 @@
         const fileName = await createNewFile(content);
         const shortFileName = fileName.substring(0, 8) + '...';
         showSnackbar(
-          `編集中のファイルは ~/.textpad/histories/${shortFileName}.md に保存しました`,
-          '開く',
+          `Saved editing file to ~/.config/textpad/histories/${shortFileName}.md`,
+          'Open',
           async () => {
             const textpadDir = await getTextpadDir();
             const filePath = `${textpadDir}/histories/${fileName}`;
@@ -189,7 +189,7 @@
         aceEditor.focus();
       }
     } catch (error) {
-      showSnackbar('ファイルの作成に失敗しました');
+      showSnackbar('Failed to create file');
       console.error(error);
     }
   }
@@ -203,10 +203,10 @@
   async function handleCopyToClipboard() {
     try {
       await writeText(content);
-      showSnackbar('クリップボードにコピーしました');
+      showSnackbar('Copied to clipboard');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      showSnackbar(`クリップボードへのコピーに失敗しました: ${errorMessage}`);
+      showSnackbar(`Failed to copy to clipboard: ${errorMessage}`);
     }
   }
   
@@ -216,7 +216,7 @@
       const mementoUrl = `https://memento.ytyng.com/?n=${noteId}&g=47`;
       await open(mementoUrl);
     } catch (error) {
-      showSnackbar('ブラウザで memento を開くのに失敗しました');
+      showSnackbar('Failed to open memento in browser');
     }
   }
   
@@ -224,7 +224,7 @@
   async function handleSaveToMemento() {
     try {
       if (!content.trim()) {
-        showSnackbar('保存する内容がありません');
+        showSnackbar('No content to save');
         return;
       }
       
@@ -243,22 +243,22 @@
       
       if (result.success && result.data) {
         showSnackbar(
-          'memento に保存しました',
-          '開く',
+          'Saved to memento',
+          'Open',
           () => handleOpenMemento(result.data!.id)
         );
       } else {
-        showSnackbar(result.error || 'memento への保存に失敗しました');
+        showSnackbar(result.error || 'Failed to save to memento');
       }
     } catch (error) {
-      showSnackbar('memento への保存中にエラーが発生しました');
+      showSnackbar('Error occurred while saving to memento');
     }
   }
 
   // コード整形
   async function handleFormatCode() {
     if (!content.trim()) {
-      showSnackbar('整形する内容がありません');
+      showSnackbar('No content to format');
       return;
     }
 
@@ -273,13 +273,13 @@
         // 自動保存をトリガー
         handleContentChange({ detail: { value: formattedContent } } as CustomEvent);
         
-        showSnackbar('コードを整形しました');
+        showSnackbar('Code formatted');
       } else {
-        showSnackbar('整形対象のコードが見つかりません');
+        showSnackbar('No code found to format');
       }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      showSnackbar(`コード整形に失敗しました: ${errorMessage}`);
+      showSnackbar(`Failed to format code: ${errorMessage}`);
     }
   }
   
@@ -291,10 +291,9 @@
     isDirty = false; // 変更なしの状態にリセット
     editorContentStore.set(content);
     
-    // current.md でない場合は、現在の編集内容として保存
     if (fileName !== 'current.md') {
       saveCurrentFile(content);
-      showSnackbar(`${fileName} を読み込みました`);
+      showSnackbar(`Loaded ${fileName}`);
     }
   }
   
@@ -305,10 +304,10 @@
     try {
       await invoke('start_speech_recognition');
       isListening = true;
-      showSnackbar('音声入力を開始しました');
+      showSnackbar('Voice input started');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      showSnackbar(`音声入力の開始に失敗しました: ${errorMessage}`);
+      showSnackbar(`Failed to start voice input: ${errorMessage}`);
     }
   }
   
@@ -320,10 +319,10 @@
       await invoke('stop_speech_recognition');
       isListening = false;
       interimTranscript = '';
-      showSnackbar('音声入力を停止しました');
+      showSnackbar('Voice input stopped');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      showSnackbar(`音声入力の停止に失敗しました: ${errorMessage}`);
+      showSnackbar(`Failed to stop voice input: ${errorMessage}`);
     }
   }
 
@@ -339,7 +338,7 @@
     
     const question = content.trim();
     if (!question) {
-      showSnackbar('質問内容を入力してください');
+      showSnackbar('Please enter your question');
       return;
     }
 
@@ -347,8 +346,7 @@
       isLoadingLLM = true;
       const answer = await invoke('ask_llm', { question });
       
-      // 回答を Markdown 形式でエディターに追加
-      const formattedAnswer = `\n\n# 返答\n\n${answer}\n`;
+      const formattedAnswer = `\n\n# Response\n\n${answer}\n`;
       const newContent = content + formattedAnswer;
       content = newContent;
       editorContentStore.set(newContent);
@@ -357,10 +355,10 @@
       // 自動保存をトリガー
       handleContentChange({ detail: { value: newContent } } as CustomEvent);
       
-      showSnackbar('AI からの回答を追加しました');
+      showSnackbar('Added AI response');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      showSnackbar(`AI への質問に失敗しました: ${errorMessage}`);
+      showSnackbar(`Failed to ask AI: ${errorMessage}`);
     } finally {
       isLoadingLLM = false;
     }
@@ -372,7 +370,7 @@
 
     const text = content.trim();
     if (!text) {
-      showSnackbar('翻訳する内容を入力してください');
+      showSnackbar('Please enter text to translate');
       return;
     }
 
@@ -388,10 +386,10 @@
       // 自動保存をトリガー
       handleContentChange({ detail: { value: translatedText } } as CustomEvent);
 
-      showSnackbar('翻訳が完了しました');
+      showSnackbar('Translation completed');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      showSnackbar(`翻訳に失敗しました: ${errorMessage}`);
+      showSnackbar(`Translation failed: ${errorMessage}`);
     } finally {
       isLoadingTranslate = false;
     }
@@ -403,7 +401,7 @@
 
     const text = content.trim();
     if (!text) {
-      showSnackbar('クリーンアップする内容を入力してください');
+      showSnackbar('Please enter text to clean up');
       return;
     }
 
@@ -419,10 +417,10 @@
       // 自動保存をトリガー
       handleContentChange({ detail: { value: cleanedText } } as CustomEvent);
 
-      showSnackbar('テキストのクリーンアップが完了しました');
+      showSnackbar('Text cleanup completed');
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      showSnackbar(`クリーンアップに失敗しました: ${errorMessage}`);
+      showSnackbar(`Cleanup failed: ${errorMessage}`);
     } finally {
       isLoadingClean = false;
     }
@@ -433,7 +431,7 @@
     speechSynthesis.cancel();
     isReadingAloud = false;
     isLoadingReadAloud = false;
-    showSnackbar('読み上げを停止しました');
+    showSnackbar('Reading stopped');
   }
 
   // 読み上げ機能
@@ -450,7 +448,7 @@
     
     const text = content.trim();
     if (!text) {
-      showSnackbar('読み上げる内容を入力してください');
+      showSnackbar('Please enter text to read aloud');
       return;
     }
 
@@ -479,7 +477,7 @@
       const groupedSections = await invoke('read_text_aloud', { text }) as Array<[string, string]>;
       
       if (groupedSections.length === 0) {
-        showSnackbar('読み上げる内容がありません');
+        showSnackbar('No content to read aloud');
         return;
       }
 
@@ -490,11 +488,11 @@
       }
       
       if (isReadingAloud) {
-        showSnackbar('読み上げが完了しました');
+        showSnackbar('Reading completed');
       }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);
-      showSnackbar(`読み上げに失敗しました: ${errorMessage}`);
+      showSnackbar(`Failed to read aloud: ${errorMessage}`);
     } finally {
       isLoadingReadAloud = false;
       isReadingAloud = false;
@@ -503,7 +501,7 @@
 
   // ブラウザ API による読み上げ
   async function handleBrowserReadAloud(groupedSections: Array<[string, string]>) {
-    showSnackbar(`${groupedSections.length}個の文節をブラウザ音声で読み上げ中...`);
+    showSnackbar(`Reading ${groupedSections.length} sections with browser voice...`);
     isLoadingReadAloud = false; // 読み上げ開始したらローディングは終了
 
     // 各グループを順番に読み上げ
@@ -594,20 +592,19 @@
   async function handleOpenClipboardPalette() {
     try {
       await invoke('open_clipboard_palette', { content: content });
-      showSnackbar('クリップボードパレットを起動しました');
+      showSnackbar('Clipboard palette launched');
     } catch (error) {
       console.error('Failed to open clipboard palette:', error);
-      showSnackbar('クリップボードパレットの起動に失敗しました');
+      showSnackbar('Failed to launch clipboard palette');
     }
   }
 
   async function handleGeminiReadAloud(groupedSections: Array<[string, string]>) {
-    showSnackbar('APIで音声を作成中...');
-    
-    // 少し待ってから文節数を表示
+    showSnackbar('Generating speech via API...');
+
     setTimeout(() => {
       if (isReadingAloud) {
-        showSnackbar(`${groupedSections.length}個の文節をGemini TTSで読み上げ中...`);
+        showSnackbar(`Reading ${groupedSections.length} sections with Gemini TTS...`);
       }
     }, 500);
     
@@ -626,9 +623,8 @@
       
       if (sectionText.trim()) {
         try {
-          // 文節ごとに「音声作成中」を表示
           if (i > 0) {
-            showSnackbar(`APIで音声を作成中... (文節 ${i + 1}/${groupedSections.length})`);
+            showSnackbar(`Generating speech via API... (section ${i + 1}/${groupedSections.length})`);
           }
           
           // Gemini TTS で音声を生成・再生（Rust側で処理）
@@ -655,8 +651,7 @@
           
         } catch (error) {
           console.error(`Gemini TTS error for section ${i + 1}:`, error);
-          showSnackbar(`文節 ${i + 1} の音声生成に失敗しました`);
-          // エラーでも次の文節に進む
+          showSnackbar(`Failed to generate speech for section ${i + 1}`);
         }
       }
     }

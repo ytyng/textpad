@@ -58,7 +58,7 @@
         <button
           class="snackbar-close-button"
           on:click={handleClose}
-          aria-label="閉じる"
+          aria-label="Close"
         >
           <i class="bi bi-x"></i>
         </button>

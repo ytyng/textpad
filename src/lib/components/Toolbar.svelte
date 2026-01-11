@@ -75,10 +75,8 @@
 
   function handleReadAloudClick() {
     if (isReadingAloud) {
-      // 読み上げ中なら停止
       handleReadAloud();
     } else {
-      // デフォルトはブラウザ API
       handleReadAloud('browser');
     }
   }
@@ -131,34 +129,34 @@
     <button
       class="toolbar-button"
       on:click={handleNewFile}
-      title="新規作成 (Cmd+N)"
+      title="New File (Cmd+N)"
     >
       <i class="bi bi-file-plus text-sm"></i>
-      <span class="hidden sm:inline">新規</span>
+      <span class="hidden sm:inline">New</span>
     </button>
 
     <button
       class="toolbar-button"
       on:click={handleOpenFileList}
-      title="履歴"
+      title="History"
     >
       <i class="bi bi-list-ul text-sm"></i>
-      <span class="hidden sm:inline">履歴</span>
+      <span class="hidden sm:inline">History</span>
     </button>
 
     <button
       class="toolbar-button"
       on:click={handleCopyToClipboard}
-      title="クリップボードにコピー (Shift+Cmd+C)"
+      title="Copy to Clipboard (Shift+Cmd+C)"
     >
       <i class="bi bi-clipboard text-sm"></i>
-      <span class="hidden sm:inline">コピー</span>
+      <span class="hidden sm:inline">Copy</span>
     </button>
 
     <button
       class="toolbar-button"
       on:click={handleSaveToMemento}
-      title="memento に保存"
+      title="Save to memento"
     >
       <i class="bi bi-cloud-upload text-sm"></i>
       <span class="hidden sm:inline">memento</span>
@@ -167,21 +165,21 @@
     <button
       class="toolbar-button"
       on:click={handleFormatCode}
-      title="コード整形"
+      title="Format Code"
       data-annotate="button-format-code"
     >
       <i class="bi bi-braces text-sm"></i>
-      <span class="hidden sm:inline">整形</span>
+      <span class="hidden sm:inline">Format</span>
     </button>
 
     <button
       class="toolbar-button"
       on:click={handleCleanText}
-      title="テキストをクリーンアップ"
+      title="Clean Up Text"
       data-annotate="button-clean-text"
     >
       <i class="bi bi-eraser text-sm"></i>
-      <span class="hidden sm:inline">整理</span>
+      <span class="hidden sm:inline">Clean</span>
     </button>
 
     <div class="mx-1 w-px h-5 bg-neutral-300 dark:bg-neutral-600"></div>
@@ -195,11 +193,11 @@
     <button
       class="toolbar-button"
       on:click={handleTranslate}
-      title="翻訳"
+      title="Translate"
       data-annotate="button-translate"
     >
       <i class="bi bi-translate text-sm"></i>
-      <span class="hidden sm:inline">翻訳</span>
+      <span class="hidden sm:inline">Translate</span>
     </button>
 
     <div class="relative">
@@ -220,11 +218,11 @@
         class:dark:hover:bg-red-800={isReadingAloud}
         on:click={handleReadAloudClick}
         on:contextmenu={handleReadAloudContextMenu}
-        title={isReadingAloud ? "読み上げ停止" : "読み上げ（右クリックで方式選択）"}
+        title={isReadingAloud ? "Stop Reading" : "Read Aloud (Right-click to select method)"}
         data-annotate="button-read-aloud"
       >
         <i class="bi {isReadingAloud ? 'bi-stop-fill' : 'bi-volume-up'} text-sm"></i>
-        <span class="hidden sm:inline">{isReadingAloud ? "停止" : "読み上げ"}</span>
+        <span class="hidden sm:inline">{isReadingAloud ? "Stop" : "Read"}</span>
       </button>
 
       {#if showReadAloudMenu && !isReadingAloud}
@@ -234,7 +232,7 @@
             on:click={() => handleReadAloud('browser')}
           >
             <i class="bi bi-browser-edge text-sm"></i>
-            ブラウザ音声
+            Browser Voice
           </button>
           <button
             class="menu-button"
@@ -250,7 +248,7 @@
     <button
       class="toolbar-button"
       on:click={handleOpenClipboardPalette}
-      title="クリップボードパレット"
+      title="Clipboard Palette"
       data-annotate="button-clipboard-palette"
     >
       <i class="bi bi-clipboard text-sm"></i>
@@ -261,10 +259,10 @@
     <button
       class="toolbar-button"
       on:click={handleShowHelp}
-      title="ヘルプ"
+      title="Help"
     >
       <i class="bi bi-question-circle text-sm"></i>
-      <span class="hidden sm:inline">ヘルプ</span>
+      <span class="hidden sm:inline">Help</span>
     </button>
   </div>
 </div>

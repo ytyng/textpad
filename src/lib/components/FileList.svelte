@@ -17,18 +17,15 @@
   let filePreviews: Map<string, string> = new Map();
   let fileDates: Map<string, Date> = new Map();
 
-  // ファイル一覧を読み込み
   async function loadFileList() {
     try {
       loading = true;
       error = '';
       files = await getFileList();
 
-      // プレビューと日時をクリア
       filePreviews.clear();
       fileDates.clear();
 
-      // 各ファイルのプレビューと日時を非同期で読み込み
       files.forEach(async (fileName) => {
         try {
           const preview = await loadFilePreview(fileName);
@@ -36,7 +33,7 @@
           
           filePreviews.set(fileName, preview);
           fileDates.set(fileName, date);
-          filePreviews = filePreviews; // Svelte の reactivity をトリガー
+          filePreviews = filePreviews;
           fileDates = fileDates;
         } catch (err) {
           console.error(`Failed to load preview for ${fileName}:`, err);
@@ -44,14 +41,13 @@
       });
 
     } catch (err) {
-      error = 'ファイル一覧の読み込みに失敗しました';
+      error = 'Failed to load file list';
       console.error(err);
     } finally {
       loading = false;
     }
   }
 
-  // ファイルを選択
   async function selectFile(fileName: string) {
     try {
       loading = true;
@@ -59,19 +55,17 @@
       dispatch('fileSelected', { fileName, content });
       show = false;
     } catch (err) {
-      error = `ファイル "${fileName}" の読み込みに失敗しました`;
+      error = `Failed to load file "${fileName}"`;
       console.error(err);
     } finally {
       loading = false;
     }
   }
 
-  // ダイアログが表示されたときにファイル一覧を読み込み
   $: if (show) {
     loadFileList();
   }
 
-  // ESC キーでダイアログを閉じる
   function handleKeydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       show = false;
@@ -79,7 +73,6 @@
     }
   }
 
-  // バックドロップクリックでダイアログを閉じる
   function handleBackdropClick(event: MouseEvent) {
     if (event.target === event.currentTarget) {
       show = false;
@@ -87,56 +80,27 @@
     }
   }
 
-  // UUID7 ファイル名から日時を抽出
   function extractDateFromUUID7(fileName: string): Date {
     const nameWithoutExt = fileName.replace('.md', '');
     
     try {
-      // UUID7 の形式: XXXXXXXX-XXXX-7XXX-XXXX-XXXXXXXXXXXX
-      // 最初の48ビット（12文字）がUnixタイムスタンプ（ミリ秒）
-      
-      // ハイフンを削除してから処理
       const uuidWithoutHyphens = nameWithoutExt.replace(/-/g, '');
-      
-      // 最初の12文字（48ビット）を取得
       const timestampHex = uuidWithoutHyphens.substring(0, 12);
-      
-      // 16進数からミリ秒タイムスタンプに変換
       const timestampMs = parseInt(timestampHex, 16);
-      
-      // デバッグログ（一時的）
-      console.log('UUID7 parsing:', {
-        fileName,
-        nameWithoutExt,
-        uuidWithoutHyphens,
-        timestampHex,
-        timestampMs,
-        timestampMsInSeconds: timestampMs / 1000,
-        date: new Date(timestampMs),
-        dateCheck: {
-          year: new Date(timestampMs).getFullYear(),
-          isValid: !isNaN(new Date(timestampMs).getTime())
-        }
-      });
-      
       const date = new Date(timestampMs);
-      
-      // 妥当な日付かチェック（1970年以降、未来過ぎない）
-      if (!isNaN(date.getTime()) && 
-          date.getFullYear() >= 2020 && 
-          date.getTime() <= Date.now() + 86400000) { // 1日先まで許容
+
+      if (!isNaN(date.getTime()) &&
+          date.getFullYear() >= 2020 &&
+          date.getTime() <= Date.now() + 86400000) {
         return date;
       }
     } catch (e) {
       console.error('Failed to extract date from UUID7:', e);
     }
     
-    // フォールバック: 現在時刻を返す
-    console.warn('Falling back to current time for:', fileName);
     return new Date();
   }
   
-  // ファイル名を整形（日時形式に変換）
   function formatFileName(fileName: string): string {
     return `📄 ${fileName.replace('.md', '')}`;
   }
@@ -157,12 +121,12 @@
       <div class="flex items-center justify-between p-4 border-b border-neutral-200 dark:border-neutral-600">
         <h2 id="file-list-title" class="text-lg font-semibold text-neutral-900 dark:text-neutral-100 flex items-center gap-2">
           <i class="bi bi-list-ul"></i>
-          履歴
+          History
         </h2>
         <button
           class="p-1 rounded hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 transition-colors"
           on:click={() => { show = false; dispatch('close'); }}
-          aria-label="閉じる"
+          aria-label="Close"
         >
           <i class="bi bi-x text-lg"></i>
         </button>
@@ -172,7 +136,7 @@
         {#if loading}
           <div class="flex items-center justify-center p-10 gap-2 text-neutral-500 dark:text-neutral-400">
             <i class="bi bi-arrow-clockwise animate-spin"></i>
-            読み込み中...
+            Loading...
           </div>
         {:else if error}
           <div class="flex items-center justify-center p-10 gap-2 text-red-500 dark:text-red-400">
@@ -182,7 +146,7 @@
         {:else if files.length === 0}
           <div class="flex items-center justify-center p-10 gap-2 text-neutral-500 dark:text-neutral-400">
             <i class="bi bi-file-earmark"></i>
-            ファイルがありません
+            No files found
           </div>
         {:else}
           <div class="py-2">
@@ -200,7 +164,7 @@
                       <div class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 truncate">
                         {getDateTimeString(fileDates.get(fileName))}
                         <span class="ml-2 text-neutral-400 dark:text-neutral-500">
-                          ({humanReadableTime(fileDates.get(fileName).getTime(), 'ja')})
+                          ({humanReadableTime(fileDates.get(fileName).getTime(), 'en')})
                         </span>
                       </div>
                     {/if}
