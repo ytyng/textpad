@@ -9,11 +9,11 @@
   import Snackbar from '$lib/components/Snackbar.svelte';
   import FileList from '$lib/components/FileList.svelte';
   import HelpDialog from '$lib/components/HelpDialog.svelte';
-  import { 
-    editorContentStore, 
-    snackbarStore, 
-    showSnackbar, 
-    hideSnackbar 
+  import {
+    editorContentStore,
+    snackbarStore,
+    showSnackbar,
+    hideSnackbar
   } from '$lib/stores/appStore';
   import { 
     loadCurrentFile, 
@@ -23,6 +23,7 @@
   } from '$lib/utils/fileUtils';
   import { createMementoNote } from '$lib/utils/mementoUtils';
   import { formatCode } from '$lib/code-formatter';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
   
   let aceEditor: AceEditor;
   let content = $state('');
@@ -40,6 +41,7 @@
   let isLoadingClean = $state(false); // クリーン通信中フラグ
   let isLoadingReadAloud = $state(false); // 読み上げ通信中フラグ
   let isReadingAloud = $state(false); // 読み上げ実行中フラグ
+  let externalFilePath = $state<string | null>(null); // 外部ファイルパス
   
   // ストアの状態を取得
   const snackbarState = $derived($snackbarStore);
@@ -102,7 +104,39 @@
       interimTranscript = '';
       showSnackbar('Voice recognition error occurred');
     });
-    
+
+    // 外部ファイルオープンイベント
+    listen<string>('open-external-file', async (event) => {
+      const filePath = event.payload;
+      try {
+        // dirty なら現在の内容を先に保存
+        if (isDirty && content.trim()) {
+          if (externalFilePath) {
+            await invoke('save_external_file', { path: externalFilePath, content });
+          } else {
+            await saveCurrentFile(content);
+          }
+        }
+
+        const fileContent = await invoke<string>('read_external_file', { path: filePath });
+        content = fileContent;
+        originalContent = fileContent;
+        isDirty = false;
+        externalFilePath = filePath;
+
+        editorContentStore.set(fileContent);
+
+        // ウィンドウタイトルをファイル名に更新
+        const fileName = filePath.split('/').pop() || filePath;
+        await getCurrentWindow().setTitle(`TextPad - ${fileName}`);
+
+        showSnackbar(`Opened ${fileName}`);
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        showSnackbar(`Failed to open file: ${errorMessage}`);
+      }
+    });
+
     // キーボードショートカットの設定
     const handleKeydown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey) {
@@ -152,7 +186,11 @@
     
     saveTimeoutId = setTimeout(async () => {
       try {
-        await saveCurrentFile(content);
+        if (externalFilePath) {
+          await invoke('save_external_file', { path: externalFilePath, content });
+        } else {
+          await saveCurrentFile(content);
+        }
       } catch (error) {
         console.error('Auto-save failed:', error);
       }
@@ -164,6 +202,10 @@
     try {
       // 内容が変更されている場合のみファイルを保存
       if (content.trim() && isDirty) {
+        // 外部ファイルなら先に外部ファイルに保存
+        if (externalFilePath) {
+          await invoke('save_external_file', { path: externalFilePath, content });
+        }
         const fileName = await createNewFile(content);
         const shortFileName = fileName.substring(0, 8) + '...';
         showSnackbar(
@@ -176,7 +218,12 @@
           }
         );
       }
-      
+
+      // 外部ファイルモードを解除
+      externalFilePath = null;
+
+      await getCurrentWindow().setTitle('TextPad ( ⇧⌘\' )');
+
       // 新しい空の内容に設定
       content = '';
       originalContent = '';
@@ -194,6 +241,33 @@
     }
   }
   
+  // 外部ファイルを閉じてスクラッチパッドに戻る
+  async function handleCloseExternalFile() {
+    // dirty なら外部ファイルに保存
+    if (isDirty && externalFilePath) {
+      try {
+        await invoke('save_external_file', { path: externalFilePath, content });
+      } catch (error) {
+        console.error('Failed to save external file before closing:', error);
+      }
+    }
+
+    externalFilePath = null;
+    externalFilePathStore.set(null);
+    await getCurrentWindow().setTitle('TextPad ( ⇧⌘\' )');
+
+    // スクラッチパッドの内容を復元
+    const loadedContent = await loadCurrentFile();
+    content = loadedContent;
+    originalContent = loadedContent;
+    isDirty = false;
+    editorContentStore.set(loadedContent);
+
+    if (aceEditor) {
+      aceEditor.focus();
+    }
+  }
+
   // ファイル一覧を開く
   function handleOpenFileList() {
     showFileList = true;
@@ -677,6 +751,22 @@
     on:askLLM={handleAskLLM}
   />
   
+  <!-- 外部ファイルパスインジケーター -->
+  {#if externalFilePath}
+    <div class="flex items-center gap-1 px-2 py-0.5 bg-neutral-200 dark:bg-neutral-700 text-xs text-neutral-600 dark:text-neutral-400 border-b border-neutral-300 dark:border-neutral-600 flex-shrink-0">
+      <i class="bi bi-file-earmark-text"></i>
+      <span class="truncate flex-1" title={externalFilePath}>{externalFilePath}</span>
+      <button
+        class="px-1 rounded hover:bg-neutral-300 dark:hover:bg-neutral-600 text-neutral-500 dark:text-neutral-400"
+        title="Close file and return to scratchpad"
+        aria-label="Close"
+        on:click={handleCloseExternalFile}
+      >
+        <i class="bi bi-x"></i>
+      </button>
+    </div>
+  {/if}
+
   <!-- エディター -->
   <div class="editor-container">
     <AceEditor

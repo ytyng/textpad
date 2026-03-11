@@ -41,6 +41,14 @@
       "files": {
         "../Info.plist": "Info.plist"
       }
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": ["txt", "md", "csv", "conf", "log", "json", "yaml", "yml", "toml", "xml", "ini", "cfg", "sh", "env"],
+        "name": "Text File",
+        "role": "Editor",
+        "mimeType": "text/plain"
+      }
+    ]
   }
 }
