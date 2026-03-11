@@ -4,6 +4,7 @@ use std::io::Cursor;
 use regex::Regex;
 use std::collections::HashMap;
 use std::sync::Mutex;
+use tauri::Emitter;
 
 mod speech_recognition;
 
@@ -1063,9 +1064,54 @@ async fn clean_text_anthropic(text: String) -> Result<String, String> {
 }
 
 
+const MAX_EXTERNAL_FILE_SIZE: u64 = 10 * 1024 * 1024; // 10MB
+
+#[tauri::command]
+fn read_external_file(path: String) -> Result<String, String> {
+    let file_path = std::path::Path::new(&path);
+
+    if !file_path.exists() {
+        return Err(format!("File not found: {}", path));
+    }
+    if !file_path.is_file() {
+        return Err(format!("Not a file: {}", path));
+    }
+
+    let metadata = fs::metadata(file_path).map_err(|e| format!("Cannot read file metadata: {}", e))?;
+    if metadata.len() > MAX_EXTERNAL_FILE_SIZE {
+        return Err(format!("File too large: {} bytes (max {} bytes)", metadata.len(), MAX_EXTERNAL_FILE_SIZE));
+    }
+
+    // バイナリファイル検出: 先頭 8KB に null バイトがあればバイナリ
+    let raw = fs::read(file_path).map_err(|e| format!("Cannot read file: {}", e))?;
+    let check_len = raw.len().min(8192);
+    if raw[..check_len].contains(&0u8) {
+        return Err("Binary file detected".to_string());
+    }
+
+    String::from_utf8(raw).map_err(|_| "File is not valid UTF-8".to_string())
+}
+
+#[tauri::command]
+fn save_external_file(path: String, content: String) -> Result<(), String> {
+    let file_path = std::path::Path::new(&path);
+
+    if !file_path.exists() {
+        return Err(format!("File not found: {}", path));
+    }
+    if !file_path.is_file() {
+        return Err(format!("Not a file: {}", path));
+    }
+    if content.len() as u64 > MAX_EXTERNAL_FILE_SIZE {
+        return Err(format!("Content too large: {} bytes (max {} bytes)", content.len(), MAX_EXTERNAL_FILE_SIZE));
+    }
+
+    fs::write(file_path, &content).map_err(|e| format!("Cannot write file: {}", e))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
@@ -1083,6 +1129,8 @@ pub fn run() {
             generate_speech_gemini,
             clear_audio_cache,
             open_clipboard_palette,
+            read_external_file,
+            save_external_file,
             speech_recognition::start_speech_recognition,
             speech_recognition::stop_speech_recognition,
             speech_recognition::is_speech_recognition_active
@@ -1090,8 +1138,39 @@ pub fn run() {
         .setup(|app| {
             speech_recognition::init_speech_recognizer();
             speech_recognition::set_app_handle_for_speech(app.handle().clone());
+
+            // CLI 引数でファイルパスが渡された場合、フロントエンドに通知
+            let args: Vec<String> = std::env::args().collect();
+            // args[0] はバイナリパス、args[1] 以降がユーザー引数
+            // ただし tauri dev 時は引数構造が異なるので、実ファイルのみ対象
+            if let Some(file_path) = args.iter().skip(1).find(|arg| {
+                let p = std::path::Path::new(arg);
+                p.exists() && p.is_file()
+            }) {
+                let file_path = file_path.clone();
+                let handle = app.handle().clone();
+                // フロントエンド初期化を待ってから emit
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    let _ = handle.emit("open-external-file", &file_path);
+                });
+            }
+
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+
+    app.run(|app_handle, event| {
+        // macOS: Finder の「このアプリケーションで開く」や Dock ドロップ
+        if let tauri::RunEvent::Opened { urls } = &event {
+            for url in urls {
+                if let Ok(path) = url.to_file_path() {
+                    if let Some(path_str) = path.to_str() {
+                        let _ = app_handle.emit("open-external-file", path_str);
+                    }
+                }
+            }
+        }
+    });
 }
