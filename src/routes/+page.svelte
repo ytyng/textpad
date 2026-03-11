@@ -143,6 +143,9 @@
         if (event.key === 'n') {
           event.preventDefault();
           handleNewFile();
+        } else if (event.key === 's') {
+          event.preventDefault();
+          handleSaveFile();
         } else if (event.key === 'c' && event.shiftKey) {
           event.preventDefault();
           handleCopyToClipboard();
@@ -184,13 +187,13 @@
       clearTimeout(saveTimeoutId);
     }
     
+    // 外部ファイル編集中は auto-save しない（閉じる時・New時・別ファイルを開く時に保存）
+    if (externalFilePath) return;
+
     saveTimeoutId = setTimeout(async () => {
+      if (!isDirty) return;
       try {
-        if (externalFilePath) {
-          await invoke('save_external_file', { path: externalFilePath, content });
-        } else {
-          await saveCurrentFile(content);
-        }
+        await saveCurrentFile(content);
       } catch (error) {
         console.error('Auto-save failed:', error);
       }
@@ -200,29 +203,29 @@
   // 新規ファイル作成
   async function handleNewFile() {
     try {
-      // 内容が変更されている場合のみファイルを保存
-      if (content.trim() && isDirty) {
-        // 外部ファイルなら先に外部ファイルに保存
-        if (externalFilePath) {
+      if (externalFilePath) {
+        // 外部ファイルモード: dirty なら外部ファイルに保存するだけ（履歴コピーは作らない）
+        if (isDirty) {
           await invoke('save_external_file', { path: externalFilePath, content });
         }
-        const fileName = await createNewFile(content);
-        const shortFileName = fileName.substring(0, 8) + '...';
-        showSnackbar(
-          `Saved editing file to ~/.config/textpad/histories/${shortFileName}.md`,
-          'Open',
-          async () => {
-            const textpadDir = await getTextpadDir();
-            const filePath = `${textpadDir}/histories/${fileName}`;
-            await open(filePath);
-          }
-        );
+        externalFilePath = null;
+        await getCurrentWindow().setTitle('TextPad ( ⇧⌘\' )');
+      } else {
+        // スクラッチパッドモード: dirty なら履歴に保存
+        if (content.trim() && isDirty) {
+          const fileName = await createNewFile(content);
+          const shortFileName = fileName.substring(0, 8) + '...';
+          showSnackbar(
+            `Saved editing file to ~/.config/textpad/histories/${shortFileName}.md`,
+            'Open',
+            async () => {
+              const textpadDir = await getTextpadDir();
+              const filePath = `${textpadDir}/histories/${fileName}`;
+              await open(filePath);
+            }
+          );
+        }
       }
-
-      // 外部ファイルモードを解除
-      externalFilePath = null;
-
-      await getCurrentWindow().setTitle('TextPad ( ⇧⌘\' )');
 
       // 新しい空の内容に設定
       content = '';
@@ -230,7 +233,7 @@
       isDirty = false;
       editorContentStore.set('');
       await saveCurrentFile('');
-      
+
       // エディターにフォーカス
       if (aceEditor) {
         aceEditor.focus();
@@ -264,6 +267,24 @@
 
     if (aceEditor) {
       aceEditor.focus();
+    }
+  }
+
+  // 手動保存（Cmd+S）
+  async function handleSaveFile() {
+    if (!isDirty) return;
+    try {
+      if (externalFilePath) {
+        await invoke('save_external_file', { path: externalFilePath, content });
+      } else {
+        await saveCurrentFile(content);
+      }
+      originalContent = content;
+      isDirty = false;
+      showSnackbar('Saved');
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      showSnackbar(`Save failed: ${errorMessage}`);
     }
   }
 
