@@ -110,10 +110,10 @@
       const filePath = event.payload;
       try {
         // dirty なら現在の内容を先に保存
-        if (isDirty && content.trim()) {
+        if (isDirty) {
           if (externalFilePath) {
             await invoke('save_external_file', { path: externalFilePath, content });
-          } else {
+          } else if (content.trim()) {
             await saveCurrentFile(content);
           }
         }
@@ -253,7 +253,6 @@
     }
 
     externalFilePath = null;
-    externalFilePathStore.set(null);
     await getCurrentWindow().setTitle('TextPad ( ⇧⌘\' )');
 
     // スクラッチパッドの内容を復元

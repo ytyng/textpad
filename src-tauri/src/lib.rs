@@ -1094,7 +1094,19 @@ fn read_external_file(path: String) -> Result<String, String> {
 
 #[tauri::command]
 fn save_external_file(path: String, content: String) -> Result<(), String> {
-    fs::write(&path, &content).map_err(|e| format!("Cannot write file: {}", e))
+    let file_path = std::path::Path::new(&path);
+
+    if !file_path.exists() {
+        return Err(format!("File not found: {}", path));
+    }
+    if !file_path.is_file() {
+        return Err(format!("Not a file: {}", path));
+    }
+    if content.len() as u64 > MAX_EXTERNAL_FILE_SIZE {
+        return Err(format!("Content too large: {} bytes (max {} bytes)", content.len(), MAX_EXTERNAL_FILE_SIZE));
+    }
+
+    fs::write(file_path, &content).map_err(|e| format!("Cannot write file: {}", e))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
