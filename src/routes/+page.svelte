@@ -50,7 +50,7 @@
   const isLoading = $derived(isLoadingLLM || isLoadingAutoComplete || isLoadingTranslate || isLoadingClean || isLoadingReadAloud);
   
   // 初期化
-  onMount(() => {
+  onMount(async () => {
     loadCurrentFile().then((loadedContent) => {
       content = loadedContent;
       originalContent = content; // 元の内容を保存
@@ -105,11 +105,9 @@
       showSnackbar('Voice recognition error occurred');
     });
 
-    // 外部ファイルオープンイベント
-    listen<string>('open-external-file', async (event) => {
-      const filePath = event.payload;
+    // 外部ファイルを開く共通処理
+    async function openExternalFile(filePath: string) {
       try {
-        // dirty なら現在の内容を先に保存
         if (isDirty) {
           if (externalFilePath) {
             await invoke('save_external_file', { path: externalFilePath, content });
@@ -126,7 +124,6 @@
 
         editorContentStore.set(fileContent);
 
-        // ウィンドウタイトルをファイル名に更新
         const fileName = filePath.split('/').pop() || filePath;
         await getCurrentWindow().setTitle(`TextPad - ${fileName}`);
 
@@ -135,7 +132,18 @@
         const errorMessage = error instanceof Error ? error.message : String(error);
         showSnackbar(`Failed to open file: ${errorMessage}`);
       }
+    }
+
+    // 外部ファイルオープンイベント（起動後の Dock ドロップ等）
+    listen<string>('open-external-file', async (event) => {
+      await openExternalFile(event.payload);
     });
+
+    // 起動時に pending の外部ファイルがあれば開く（Finder "Open with" / CLI 引数）
+    const pendingFile = await invoke<string | null>('take_pending_external_file');
+    if (pendingFile) {
+      await openExternalFile(pendingFile);
+    }
 
     // キーボードショートカットの設定
     const handleKeydown = (event: KeyboardEvent) => {

@@ -4,6 +4,7 @@ use std::io::Cursor;
 use regex::Regex;
 use std::collections::HashMap;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::Emitter;
 
 mod speech_recognition;
@@ -13,6 +14,18 @@ static HTTP_CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::
 
 // Gemini TTS オーディオキャッシュ
 static AUDIO_CACHE: std::sync::OnceLock<Mutex<HashMap<String, Vec<u8>>>> = std::sync::OnceLock::new();
+
+// 外部ファイルオープンの pending state（frontend 初期化前に受け取ったファイルパスを保持）
+static PENDING_EXTERNAL_FILE: std::sync::OnceLock<Mutex<Option<String>>> = std::sync::OnceLock::new();
+static FRONTEND_READY: std::sync::OnceLock<AtomicBool> = std::sync::OnceLock::new();
+
+fn get_pending_file() -> &'static Mutex<Option<String>> {
+    PENDING_EXTERNAL_FILE.get_or_init(|| Mutex::new(None))
+}
+
+fn is_frontend_ready() -> &'static AtomicBool {
+    FRONTEND_READY.get_or_init(|| AtomicBool::new(false))
+}
 
 fn get_http_client() -> &'static reqwest::Client {
     HTTP_CLIENT.get_or_init(|| {
@@ -1109,6 +1122,13 @@ fn save_external_file(path: String, content: String) -> Result<(), String> {
     fs::write(file_path, &content).map_err(|e| format!("Cannot write file: {}", e))
 }
 
+// Frontend 初期化完了時に呼ばれ、pending のファイルパスがあれば返す
+#[tauri::command]
+fn take_pending_external_file() -> Option<String> {
+    is_frontend_ready().store(true, Ordering::Relaxed);
+    get_pending_file().lock().unwrap().take()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -1131,6 +1151,7 @@ pub fn run() {
             open_clipboard_palette,
             read_external_file,
             save_external_file,
+            take_pending_external_file,
             speech_recognition::start_speech_recognition,
             speech_recognition::stop_speech_recognition,
             speech_recognition::is_speech_recognition_active
@@ -1139,21 +1160,13 @@ pub fn run() {
             speech_recognition::init_speech_recognizer();
             speech_recognition::set_app_handle_for_speech(app.handle().clone());
 
-            // CLI 引数でファイルパスが渡された場合、フロントエンドに通知
+            // CLI 引数でファイルパスが渡された場合、pending state に格納
             let args: Vec<String> = std::env::args().collect();
-            // args[0] はバイナリパス、args[1] 以降がユーザー引数
-            // ただし tauri dev 時は引数構造が異なるので、実ファイルのみ対象
             if let Some(file_path) = args.iter().skip(1).find(|arg| {
                 let p = std::path::Path::new(arg);
                 p.exists() && p.is_file()
             }) {
-                let file_path = file_path.clone();
-                let handle = app.handle().clone();
-                // フロントエンド初期化を待ってから emit
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_millis(500));
-                    let _ = handle.emit("open-external-file", &file_path);
-                });
+                *get_pending_file().lock().unwrap() = Some(file_path.clone());
             }
 
             Ok(())
@@ -1167,7 +1180,12 @@ pub fn run() {
             for url in urls {
                 if let Ok(path) = url.to_file_path() {
                     if let Some(path_str) = path.to_str() {
-                        let _ = app_handle.emit("open-external-file", path_str);
+                        if is_frontend_ready().load(Ordering::Relaxed) {
+                            let _ = app_handle.emit("open-external-file", path_str);
+                        } else {
+                            // Frontend 未初期化 — pending state に格納して後で取得させる
+                            *get_pending_file().lock().unwrap() = Some(path_str.to_string());
+                        }
                     }
                 }
             }
