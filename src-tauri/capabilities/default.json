@@ -42,6 +42,7 @@
       "identifier": "fs:allow-exists",
       "allow": [{ "path": "$HOME/.config/textpad" }, { "path": "$HOME/.config/textpad/**" }]
     },
-    "dialog:default"
+    "dialog:default",
+    "core:window:allow-set-title"
   ]
 }
