@@ -1126,7 +1126,10 @@ fn save_external_file(path: String, content: String) -> Result<(), String> {
 #[tauri::command]
 fn take_pending_external_file() -> Option<String> {
     is_frontend_ready().store(true, Ordering::Relaxed);
-    get_pending_file().lock().unwrap().take()
+    match get_pending_file().lock() {
+        Ok(mut guard) => guard.take(),
+        Err(poisoned) => poisoned.into_inner().take(),
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -1166,7 +1169,10 @@ pub fn run() {
                 let p = std::path::Path::new(arg);
                 p.exists() && p.is_file()
             }) {
-                *get_pending_file().lock().unwrap() = Some(file_path.clone());
+                match get_pending_file().lock() {
+                    Ok(mut guard) => *guard = Some(file_path.clone()),
+                    Err(poisoned) => *poisoned.into_inner() = Some(file_path.clone()),
+                }
             }
 
             Ok(())
@@ -1184,7 +1190,11 @@ pub fn run() {
                             let _ = app_handle.emit("open-external-file", path_str);
                         } else {
                             // Frontend 未初期化 — pending state に格納して後で取得させる
-                            *get_pending_file().lock().unwrap() = Some(path_str.to_string());
+                            // シングルドキュメントエディタのため、複数 URL の場合は最後の1件のみ保持
+                            match get_pending_file().lock() {
+                                Ok(mut guard) => *guard = Some(path_str.to_string()),
+                                Err(poisoned) => *poisoned.into_inner() = Some(path_str.to_string()),
+                            }
                         }
                     }
                 }
