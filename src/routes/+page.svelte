@@ -56,7 +56,7 @@
       originalContent = content; // 元の内容を保存
       isDirty = false;
       editorContentStore.set(content);
-      
+
       // エディターの初期化を待ってからフォーカス
       setTimeout(() => {
         if (aceEditor) {
@@ -66,21 +66,21 @@
     }).catch((error) => {
       showSnackbar('Failed to load file');
     });
-    
+
     // 音声認識結果のイベントリスナー
     listen('speech-recognition-result', (event) => {
       const result = event.payload as { text: string; is_final: boolean };
-      
+
       if (result.is_final) {
         // 最終結果をエディタに追加
         const newContent = content + result.text;
         content = newContent;
         editorContentStore.set(newContent);
         isDirty = true;
-        
+
         // 自動保存をトリガー
         handleContentChange({ detail: { value: newContent } } as CustomEvent);
-        
+
         // 音声認識を停止
         isListening = false;
         interimTranscript = '';
@@ -89,27 +89,25 @@
         interimTranscript = result.text;
       }
     });
-    
+
     listen('speech-recognition-started', () => {
       // 音声認識開始時の処理（必要に応じて）
     });
-    
+
     listen('speech-recognition-stopped', () => {
       isListening = false;
       interimTranscript = '';
     });
-    
+
     listen('speech-recognition-error', (event) => {
       isListening = false;
       interimTranscript = '';
       showSnackbar('Voice recognition error occurred');
     });
 
-    // 外部ファイルオープンイベント
-    listen<string>('open-external-file', async (event) => {
-      const filePath = event.payload;
+    // 外部ファイルを開く共通処理
+    async function openExternalFile(filePath: string) {
       try {
-        // dirty なら現在の内容を先に保存
         if (isDirty) {
           if (externalFilePath) {
             await invoke('save_external_file', { path: externalFilePath, content });
@@ -126,7 +124,6 @@
 
         editorContentStore.set(fileContent);
 
-        // ウィンドウタイトルをファイル名に更新
         const fileName = filePath.split('/').pop() || filePath;
         await getCurrentWindow().setTitle(`TextPad - ${fileName}`);
 
@@ -135,7 +132,21 @@
         const errorMessage = error instanceof Error ? error.message : String(error);
         showSnackbar(`Failed to open file: ${errorMessage}`);
       }
-    });
+    }
+
+    // 外部ファイルオープンイベントのリスナー登録後に pending file を取得する
+    // （listen は非同期なので、登録完了を待ってから FRONTEND_READY を true にする必要がある）
+    (async () => {
+      await listen<string>('open-external-file', async (event) => {
+        await openExternalFile(event.payload);
+      });
+
+      // 起動時に pending の外部ファイルがあれば開く（Finder "Open with" / CLI 引数）
+      const pendingFile = await invoke<string | null>('take_pending_external_file');
+      if (pendingFile) {
+        await openExternalFile(pendingFile);
+      }
+    })();
 
     // キーボードショートカットの設定
     const handleKeydown = (event: KeyboardEvent) => {
