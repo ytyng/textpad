@@ -9,6 +9,7 @@
   export let value: string = '';
   export let readonly: boolean = false;
   export let isLoading: boolean = false; // ローディング状態を公開
+  export let filePath: string | null = null; // 開いているファイルのパス (拡張子から ACE mode を決定)
 
   const dispatch = createEventDispatcher<{
     change: { value: string };
@@ -22,6 +23,96 @@
   let currentSuggestion = '';
   let suggestStartedTime = null;
   let autoCompletionEnabled = true; // デフォルトは有効
+  let currentModeName = ''; // 現在適用している ACE モード名 (初回は必ず適用)
+  let modelist: any = null; // ext-modelist のキャッシュ (初回のみ dynamic import)
+
+  // ACE モード名 → dynamic import。Vite が各モードを個別チャンクに分割する。
+  // 未登録の拡張子は text モードにフォールバック。
+  const MODE_LOADERS: Record<string, () => Promise<unknown>> = {
+    markdown: () => import('ace-builds/src-noconflict/mode-markdown'),
+    text: () => import('ace-builds/src-noconflict/mode-text'),
+    javascript: () => import('ace-builds/src-noconflict/mode-javascript'),
+    typescript: () => import('ace-builds/src-noconflict/mode-typescript'),
+    jsx: () => import('ace-builds/src-noconflict/mode-jsx'),
+    tsx: () => import('ace-builds/src-noconflict/mode-tsx'),
+    python: () => import('ace-builds/src-noconflict/mode-python'),
+    rust: () => import('ace-builds/src-noconflict/mode-rust'),
+    golang: () => import('ace-builds/src-noconflict/mode-golang'),
+    ruby: () => import('ace-builds/src-noconflict/mode-ruby'),
+    java: () => import('ace-builds/src-noconflict/mode-java'),
+    c_cpp: () => import('ace-builds/src-noconflict/mode-c_cpp'),
+    csharp: () => import('ace-builds/src-noconflict/mode-csharp'),
+    php: () => import('ace-builds/src-noconflict/mode-php'),
+    swift: () => import('ace-builds/src-noconflict/mode-swift'),
+    kotlin: () => import('ace-builds/src-noconflict/mode-kotlin'),
+    scala: () => import('ace-builds/src-noconflict/mode-scala'),
+    html: () => import('ace-builds/src-noconflict/mode-html'),
+    css: () => import('ace-builds/src-noconflict/mode-css'),
+    scss: () => import('ace-builds/src-noconflict/mode-scss'),
+    sass: () => import('ace-builds/src-noconflict/mode-sass'),
+    less: () => import('ace-builds/src-noconflict/mode-less'),
+    json: () => import('ace-builds/src-noconflict/mode-json'),
+    yaml: () => import('ace-builds/src-noconflict/mode-yaml'),
+    toml: () => import('ace-builds/src-noconflict/mode-toml'),
+    xml: () => import('ace-builds/src-noconflict/mode-xml'),
+    svg: () => import('ace-builds/src-noconflict/mode-svg'),
+    sql: () => import('ace-builds/src-noconflict/mode-sql'),
+    sh: () => import('ace-builds/src-noconflict/mode-sh'),
+    dockerfile: () => import('ace-builds/src-noconflict/mode-dockerfile'),
+    ini: () => import('ace-builds/src-noconflict/mode-ini'),
+    lua: () => import('ace-builds/src-noconflict/mode-lua'),
+    r: () => import('ace-builds/src-noconflict/mode-r'),
+    dart: () => import('ace-builds/src-noconflict/mode-dart'),
+    perl: () => import('ace-builds/src-noconflict/mode-perl'),
+    diff: () => import('ace-builds/src-noconflict/mode-diff'),
+    makefile: () => import('ace-builds/src-noconflict/mode-makefile'),
+    elixir: () => import('ace-builds/src-noconflict/mode-elixir'),
+    elm: () => import('ace-builds/src-noconflict/mode-elm'),
+    clojure: () => import('ace-builds/src-noconflict/mode-clojure'),
+    haskell: () => import('ace-builds/src-noconflict/mode-haskell'),
+    csv: () => import('ace-builds/src-noconflict/mode-csv'),
+    vue: () => import('ace-builds/src-noconflict/mode-vue'),
+  };
+
+  async function applyModeForFilePath(path: string | null) {
+    if (!editor || !ace) return;
+
+    let modeName: string;
+    if (path) {
+      // 拡張子検出のためファイル名部分を抽出
+      const fileName = path.split(/[\/\\]/).pop() as string;
+      try {
+        // ext-modelist で拡張子からモードを検出 (初回のみ import、以降はキャッシュを使用)
+        if (!modelist) {
+          const modelistModule: any = await import('ace-builds/src-noconflict/ext-modelist');
+          modelist = modelistModule.default ?? modelistModule;
+        }
+        const detected = modelist.getModeForPath(fileName);
+        const detectedName: string = detected?.name || 'text';
+        // MODE_LOADERS に無いモードは text にフォールバック
+        modeName = detectedName in MODE_LOADERS ? detectedName : 'text';
+      } catch (error) {
+        console.warn('Failed to load ext-modelist, falling back to text mode:', error);
+        modeName = 'text';
+      }
+    } else {
+      // 外部ファイル無し (スクラッチパッド) は常に markdown
+      modeName = 'markdown';
+    }
+
+    if (modeName === currentModeName) return;
+
+    try {
+      await MODE_LOADERS[modeName]();
+      editor.session.setMode(`ace/mode/${modeName}`);
+      currentModeName = modeName;
+    } catch (error) {
+      console.warn(`Failed to load ACE mode '${modeName}':`, error);
+      await MODE_LOADERS.text();
+      editor.session.setMode('ace/mode/text');
+      currentModeName = 'text';
+    }
+  }
 
   // ダークモードかどうかを検出
   function checkDarkMode() {
@@ -126,8 +217,7 @@
     const aceModule = await import('ace-builds');
     ace = aceModule.default;
 
-    // ACE のモードとテーマを動的読み込み
-    await import('ace-builds/src-noconflict/mode-markdown');
+    // ACE のテーマを動的読み込み (mode は filePath に応じて applyModeForFilePath で読み込む)
     await import('ace-builds/src-noconflict/theme-textmate');
     await import('ace-builds/src-noconflict/theme-monokai');
     await import('ace-builds/src-noconflict/ext-language_tools');
@@ -185,7 +275,8 @@
     // ダークモードを検出してテーマを設定
     isDarkMode = checkDarkMode();
     editor.setTheme(isDarkMode ? 'ace/theme/monokai' : 'ace/theme/textmate');
-    editor.session.setMode('ace/mode/markdown');
+    // 初期モード適用は reactive block ($:) に任せる (editor 作成直後に自動発火する)
+    // onMount 内で明示呼び出しすると reactive block と二重実行になるため、ここでは呼ばない
     editor.setOptions({
       enableBasicAutocompletion: true,
       enableSnippets: false,
@@ -322,6 +413,12 @@
     const cursorPosition = editor.getCursorPosition();
     editor.setValue(value, -1);
     editor.moveCursorToPosition(cursorPosition);
+  }
+
+  // editor 作成時および filePath 変更時に mode を適用
+  // (dynamic import による非同期処理。完了まではハイライト無しで表示される)
+  $: if (editor) {
+    applyModeForFilePath(filePath);
   }
 
   // 外部からエディターにフォーカスできるメソッドを公開
