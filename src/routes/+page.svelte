@@ -804,6 +804,7 @@
       bind:this={aceEditor}
       bind:value={content}
       bind:isLoading={isLoadingAutoComplete}
+      filePath={externalFilePath}
       on:change={handleContentChange}
       on:askLLM={handleAskLLM}
     />
