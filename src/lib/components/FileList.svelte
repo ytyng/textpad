@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher, onMount } from 'svelte';
-  import { getFileList, loadFile, loadFilePreview } from '../utils/fileUtils';
+  import { revealItemInDir } from '@tauri-apps/plugin-opener';
+  import { getFileList, loadFile, loadFilePreview, getHistoriesDir, ensureHistoriesDir } from '../utils/fileUtils';
   import { getDateTimeString } from '../svelteutils/date';
   import { humanReadableTime } from '../svelteutils/time';
 
@@ -62,7 +63,24 @@
     }
   }
 
+  // 一覧表示 (error) とは分離した Reveal in Finder 専用のエラー。
+  // 共有の error を使うと失敗時にロード済みの一覧が丸ごと消えてしまう。
+  let revealError = '';
+
+  async function revealInFinder() {
+    try {
+      revealError = '';
+      await ensureHistoriesDir();
+      const historiesDir = await getHistoriesDir();
+      await revealItemInDir(historiesDir);
+    } catch (err) {
+      revealError = 'Failed to reveal in Finder';
+      console.error('Failed to reveal in Finder:', err);
+    }
+  }
+
   $: if (show) {
+    revealError = '';
     loadFileList();
   }
 
@@ -123,14 +141,31 @@
           <i class="bi bi-list-ul"></i>
           History
         </h2>
-        <button
-          class="p-1 rounded hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 transition-colors"
-          on:click={() => { show = false; dispatch('close'); }}
-          aria-label="Close"
-        >
-          <i class="bi bi-x text-lg"></i>
-        </button>
+        <div class="flex items-center gap-1">
+          <button
+            class="p-1 rounded hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 transition-colors"
+            on:click={revealInFinder}
+            aria-label="Reveal in Finder"
+            title="Reveal in Finder"
+          >
+            <i class="bi bi-folder2-open text-lg"></i>
+          </button>
+          <button
+            class="p-1 rounded hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 transition-colors"
+            on:click={() => { show = false; dispatch('close'); }}
+            aria-label="Close"
+          >
+            <i class="bi bi-x text-lg"></i>
+          </button>
+        </div>
       </div>
+
+      {#if revealError}
+        <div class="px-4 py-2 text-xs text-red-500 dark:text-red-400 border-b border-neutral-200 dark:border-neutral-600 flex items-center gap-2">
+          <i class="bi bi-exclamation-triangle"></i>
+          {revealError}
+        </div>
+      {/if}
 
       <div class="flex-1 overflow-y-auto min-h-[200px]">
         {#if loading}
