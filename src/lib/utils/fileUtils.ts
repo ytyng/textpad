@@ -12,6 +12,12 @@ export async function getTextpadDir(): Promise<string> {
   return `${home}/${TEXTPAD_DIR}`;
 }
 
+// ホームディレクトリ内の .config/textpad/histories ディレクトリのパスを取得
+export async function getHistoriesDir(): Promise<string> {
+  const home = await homeDir();
+  return `${home}/${HISTORIES_DIR}`;
+}
+
 // .config/textpad ディレクトリを作成（存在しない場合）
 export async function ensureTextpadDir(): Promise<void> {
   try {
