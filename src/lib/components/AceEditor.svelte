@@ -3,7 +3,7 @@
   import { createEventDispatcher } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { editorStore } from '../stores/editorStore';
-  import { loadConfig } from '../utils/configUtils';
+  import { loadConfig, type Config } from '../utils/configUtils';
   import { browser } from '$app/environment';
 
   export let value: string = '';
@@ -224,15 +224,17 @@
     await import('ace-builds/src-noconflict/keybinding-vscode');
     await import('ace-builds/src-noconflict/ext-searchbox');
 
-    // 設定を読み込んで自動補完の有効/無効を設定
-    loadConfig().then((config) => {
-      // AUTO_COMPLETION_ENABLED が設定されてなかったら、デフォルトは true（有効）
-      autoCompletionEnabled = config.AUTO_COMPLETION_ENABLED !== false;
-    }).catch((error) => {
-      console.error('Failed to load config for auto completion:', error);
-      // エラー時はデフォルト値（有効）を維持
-      autoCompletionEnabled = true;
-    });
+    // 設定を読み込んで自動補完・ホワイトスペース表示の有効/無効を決める
+    let config: Config = {};
+    try {
+      config = await loadConfig();
+    } catch (error) {
+      console.error('Failed to load config:', error);
+      // エラー時は空の設定 = 全てデフォルト値（有効）で続行する
+    }
+    // 未設定の場合のデフォルトはどちらも true（有効）
+    autoCompletionEnabled = config.AUTO_COMPLETION_ENABLED !== false;
+    const showInvisibles = config.SHOW_INVISIBLES !== false;
 
     // ACE エディターを初期化
     editor = ace.edit(container);
@@ -284,6 +286,7 @@
       fontSize: 14,
       fontFamily: 'Monaco, Menlo, Ubuntu Mono, monospace',
       showPrintMargin: false,
+      showInvisibles,
       wrap: true,
       // scrollPastEnd: false,
       hScrollBarAlwaysVisible: false,
@@ -440,5 +443,13 @@
     width: 100%;
     height: 100%;
     min-height: 400px;
+  }
+
+  /* テーマ既定の invisible 色は薄すぎて視認しづらいので濃くする */
+  .ace-editor-container:global(.ace-tm) :global(.ace_invisible) {
+    color: #b0b0b0;
+  }
+  .ace-editor-container:global(.ace-monokai) :global(.ace_invisible) {
+    color: #6a6a62;
   }
 </style>

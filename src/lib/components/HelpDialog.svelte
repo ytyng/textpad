@@ -125,7 +125,8 @@
               <pre class="text-neutral-800 dark:text-neutral-200">ANTHROPIC_API_KEY: "your-api-key"
 GOOGLE_GEMINI_API_KEY: "your-gemini-key"
 D_YTYNG_API_TOKEN: "memento-token"
-AUTO_COMPLETION_ENABLED: true</pre>
+AUTO_COMPLETION_ENABLED: true
+SHOW_INVISIBLES: true</pre>
             </div>
             <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
               * Get API keys from <a href="#" class="text-blue-500 hover:underline">Google AI Studio</a> or <a href="#" class="text-blue-500 hover:underline">Anthropic Console</a>
