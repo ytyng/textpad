@@ -70,10 +70,15 @@ LLM_PROVIDER: "anthropic"
 
 # 自動補完機能の有効/無効（デフォルト: true）
 AUTO_COMPLETION_ENABLED: true
+
+# ホワイトスペース（スペース・タブ・改行）の可視化（デフォルト: true）
+SHOW_INVISIBLES: true
 ```
 
 **機能**:
 - **memento 保存**: memento への保存機能で使用
+- **ホワイトスペース可視化**: スペースを `·`、タブを `—`、行末を `¬`、ファイル末尾を `¶` で表示
+  - `SHOW_INVISIBLES: false` で非表示にできる
 - **AI サジェスト**: LLM を使った文章補完機能
   - 1秒のデバウンス処理で API コール頻度を制御
   - 10文字以上の入力で動作

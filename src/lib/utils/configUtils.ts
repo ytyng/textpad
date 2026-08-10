@@ -7,6 +7,7 @@ export interface Config {
   ANTHROPIC_API_KEY?: string;
   LLM_PROVIDER?: string;
   AUTO_COMPLETION_ENABLED?: boolean;
+  SHOW_INVISIBLES?: boolean;
 }
 
 const CONFIG_FILE = 'config.yaml';
@@ -48,6 +49,8 @@ function parseSimpleYaml(yamlContent: string): Config {
       config.LLM_PROVIDER = cleanValue;
     } else if (key === 'AUTO_COMPLETION_ENABLED') {
       config.AUTO_COMPLETION_ENABLED = cleanValue.toLowerCase() === 'true';
+    } else if (key === 'SHOW_INVISIBLES') {
+      config.SHOW_INVISIBLES = cleanValue.toLowerCase() === 'true';
     }
   }
   
