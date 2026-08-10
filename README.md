@@ -132,6 +132,14 @@ AUTO_COMPLETION_ENABLED: true
 - **Voice Input**: Use the microphone button to convert speech to text
 - **Ask AI**: Press `Cmd+Enter` to ask AI about the editor content
 
+### Editor Settings
+
+```yaml
+# Show whitespace characters (default: true)
+# space -> "·", tab -> "—", line end -> "¬", end of file -> "¶"
+SHOW_INVISIBLES: true
+```
+
 If no config file exists, environment variables are also checked.
 
 ## Developer Information
