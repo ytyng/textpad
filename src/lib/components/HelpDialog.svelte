@@ -122,11 +122,11 @@
               To use AI features, add settings to <code class="px-1 bg-neutral-100 dark:bg-neutral-700 rounded">~/.config/textpad/config.yaml</code>:
             </p>
             <div class="bg-neutral-50 dark:bg-neutral-700 p-2 rounded text-xs">
-              <pre class="text-neutral-800 dark:text-neutral-200">ANTHROPIC_API_KEY: "your-api-key"
-GOOGLE_GEMINI_API_KEY: "your-gemini-key"
-D_YTYNG_API_TOKEN: "memento-token"
-AUTO_COMPLETION_ENABLED: true
-SHOW_INVISIBLES: true</pre>
+              <pre class="text-neutral-800 dark:text-neutral-200">anthropic_api_key: "your-api-key"
+google_gemini_api_key: "your-gemini-key"
+d_ytyng_api_token: "memento-token"
+auto_completion_enabled: true
+show_invisibles: true</pre>
             </div>
             <p class="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
               * Get API keys from <a href="#" class="text-blue-500 hover:underline">Google AI Studio</a> or <a href="#" class="text-blue-500 hover:underline">Anthropic Console</a>

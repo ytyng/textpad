@@ -77,7 +77,7 @@ pnpm run tauri build
 
 Build artifacts are generated at:
 - macOS: `src-tauri/target/release/bundle/macos/textpad.app`
-- DMG: `src-tauri/target/release/bundle/dmg/textpad_0.1.0_aarch64.dmg`
+- DMG: `src-tauri/target/release/bundle/dmg/textpad_<version>_aarch64.dmg`
 
 ## File Storage Location
 
@@ -95,12 +95,14 @@ $HOME/.config/textpad/
 
 TextPad reads configuration from `~/.config/textpad/config.yaml`. Currently supported settings:
 
+Keys are lowercase (`snake_case`). Older uppercase keys such as `ANTHROPIC_API_KEY` are still accepted and treated as their lowercase form. If both forms are in the same file, the lowercase one wins.
+
 ### memento Integration
 
 To use the memento save feature, configure your API token:
 
 ```yaml
-D_YTYNG_API_TOKEN: "your-api-token"
+d_ytyng_api_token: "your-api-token"
 ```
 
 ### AI Feature Settings
@@ -109,18 +111,18 @@ To use AI features (suggestions, translation, TTS) with Google Gemini or Anthrop
 
 ```yaml
 # Anthropic API Key (for Claude)
-ANTHROPIC_API_KEY: "your-anthropic-api-key"
+anthropic_api_key: "your-anthropic-api-key"
 
 # Google Gemini API Key (for TTS and optional LLM)
-GOOGLE_GEMINI_API_KEY: "your-gemini-api-key"
+google_gemini_api_key: "your-gemini-api-key"
 
 # LLM Provider selection (default: anthropic)
 # "anthropic": Use Claude Haiku 4.5 (fast, low-cost)
 # "gemini": Use Google Gemini 2.5 Flash
-LLM_PROVIDER: "anthropic"
+llm_provider: "anthropic"
 
 # Auto-completion toggle (default: true)
-AUTO_COMPLETION_ENABLED: true
+auto_completion_enabled: true
 ```
 
 **How to use AI features**:
@@ -137,10 +139,26 @@ AUTO_COMPLETION_ENABLED: true
 ```yaml
 # Show whitespace characters (default: true)
 # space -> "·", tab -> "—", line end -> "¬", end of file -> "¶"
-SHOW_INVISIBLES: true
+show_invisibles: true
 ```
 
-If no config file exists, environment variables are also checked.
+### Loading Settings from 1Password (config_override_command)
+
+You can keep secrets out of `config.yaml` by adding a command whose stdout is YAML:
+
+```yaml
+config_override_command: op read "op://development/textpad/config-yaml"
+```
+
+- The fetched YAML is merged into the local `config.yaml`. Values from the command win.
+- The command runs without a shell, so pipes, redirects, and `$VAR` expansion are not available.
+  `/opt/homebrew/bin` and `/usr/local/bin` are added to `PATH` so that `op` can be found when TextPad is launched from Finder.
+- A `config_override_command` inside the fetched YAML is ignored (no recursion).
+- `auto_completion_enabled` and `show_invisibles` are always read from the local `config.yaml`. The command is not run for them, so the editor opens without waiting for 1Password.
+- The merged result is cached. It is reloaded when the local `config.yaml` changes, but changes on the command side (e.g. in 1Password) need an app restart.
+- If the command fails, AI features and memento return the error, and it is retried after 60 seconds (to avoid repeated 1Password prompts while typing).
+- The command times out after 60 seconds.
+
 
 ## Developer Information
 

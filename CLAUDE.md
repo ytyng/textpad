@@ -53,38 +53,43 @@ npm run tauri build
 
 `~/.config/textpad/config.yaml` で以下の設定が可能：
 
+キーは原則小文字 (snake_case)。互換性のため大文字キー (`ANTHROPIC_API_KEY` 等) も小文字にして読み込む。同じファイルに両方あれば小文字を優先。正規化はマージ前にローカル・取得 YAML の両方へ適用する (`config.rs` の `normalize_keys`)。
+
 ```yaml
 # memento API トークン
-D_YTYNG_API_TOKEN: "あなたのトークン"
+d_ytyng_api_token: "あなたのトークン"
 
 # Google Gemini API キー（AI サジェスト・翻訳・TTS機能用）
-GOOGLE_GEMINI_API_KEY: "あなたのGemini APIキー"
+google_gemini_api_key: "あなたのGemini APIキー"
 
 # Anthropic API キー（Claude を使用する場合）
-ANTHROPIC_API_KEY: "あなたのAnthropic APIキー"
+anthropic_api_key: "あなたのAnthropic APIキー"
 
 # LLM プロバイダー選択（デフォルト: anthropic）
 # "anthropic": Claude Haiku 4.5 を使用（高速・低コスト）
 # "gemini": Google Gemini 2.5 Flash を使用
-LLM_PROVIDER: "anthropic"
+llm_provider: "anthropic"
 
 # 自動補完機能の有効/無効（デフォルト: true）
-AUTO_COMPLETION_ENABLED: true
+auto_completion_enabled: true
 
 # ホワイトスペース（スペース・タブ・改行）の可視化（デフォルト: true）
-SHOW_INVISIBLES: true
+show_invisibles: true
+
+# 任意。コマンドの stdout (YAML) をこの設定にマージする（コマンド側が優先）
+config_override_command: op read "op://development/textpad/config-yaml"
 ```
 
 **機能**:
 - **memento 保存**: memento への保存機能で使用
 - **ホワイトスペース可視化**: スペースを `·`、タブを `—`、行末を `¬`、ファイル末尾を `¶` で表示
-  - `SHOW_INVISIBLES: false` で非表示にできる
+  - `show_invisibles: false` で非表示にできる
 - **AI サジェスト**: LLM を使った文章補完機能
   - 1秒のデバウンス処理で API コール頻度を制御
   - 10文字以上の入力で動作
   - Tab キーでサジェスト採用
   - サジェストは半透明で5秒間表示
-  - **AUTO_COMPLETION_ENABLED: false** でも Option + Enter で手動補完可能
+  - **auto_completion_enabled: false** でも Option + Enter で手動補完可能
   - ストリーミング表示でリアルタイムに結果を受信
 - **翻訳機能**: 日本語⇔英語の自動翻訳
   - 文節ごとに分割して翻訳
@@ -101,7 +106,11 @@ SHOW_INVISIBLES: true
   - 文節ごとに分割して連続再生
 
 **実装場所**:
-- 設定読み込み: `src/lib/utils/configUtils.ts`
+- 設定読み込み: `src-tauri/src/config.rs` (Rust 側で一元化。`config_override_command` の実行・マージ・キャッシュもここ)
+  - フロントには `get_frontend_config` コマンドで機密を含まない項目 (auto_completion_enabled / show_invisibles) だけを渡す。受け口は `src/lib/utils/configUtils.ts`
+  - `get_frontend_config` はローカルの config.yaml だけを読み、override コマンドを実行しない (`config::load_local`)。エディタ起動が 1Password の認証待ちで止まり、失敗時にローカル値まで無視されるのを避けるため。これらの値を取得 YAML に書いても効かない
+  - memento の API トークンも Rust 側で読む (`create_memento_note`)
+  - コマンドはシェル非経由 (shlex)、PATH に Homebrew を補完、60 秒タイムアウト。失敗は 60 秒キャッシュ (自動補完で 1Password のダイアログが連発しないように)
 - AI サジェスト: `src/lib/components/AceEditor.svelte`
 - 翻訳・TTS: `src-tauri/src/lib.rs`
 - UI コントロール: `src/lib/components/Toolbar.svelte`

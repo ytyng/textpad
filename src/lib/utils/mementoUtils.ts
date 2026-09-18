@@ -1,4 +1,3 @@
-import { loadConfig } from './configUtils';
 import { invoke } from '@tauri-apps/api/core';
 
 export interface MementoCreateRequest {
@@ -28,22 +27,10 @@ export async function createMementoNote(
   groupId: number = 47
 ): Promise<{ success: boolean; data?: MementoCreateResponse; error?: string }> {
   try {
-    // 設定ファイルから API トークンを取得
-    const config = await loadConfig();
-    const authToken = config.D_YTYNG_API_TOKEN;
-    
-    if (!authToken) {
-      return {
-        success: false,
-        error: 'API トークンが設定されていません。~/.config/textpad/config.yaml に D_YTYNG_API_TOKEN を設定してください。'
-      };
-    }
-    
-    // Tauri コマンドを呼び出し
+    // API トークンは Rust 側で config から取得する
     const result = await invoke<MementoCreateResponse>('create_memento_note', {
       title: title.trim(),
       content: content.trim(),
-      apiToken: authToken,
       formatType: formatType,
       groupId: groupId
     });

@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::Emitter;
 
+mod config;
 mod speech_recognition;
 
 // 共通の HTTP クライアント（再利用可能）
@@ -140,48 +141,13 @@ struct AnthropicDelta {
     text: Option<String>,
 }
 
-#[derive(Serialize, Deserialize)]
-struct Config {
-    #[serde(rename = "GOOGLE_GEMINI_API_KEY")]
-    google_gemini_api_key: Option<String>,
-    #[serde(rename = "D_YTYNG_API_TOKEN")]
-    d_ytyng_api_token: Option<String>,
-    #[serde(rename = "ANTHROPIC_API_KEY")]
-    anthropic_api_key: Option<String>,
-    #[serde(rename = "LLM_PROVIDER")]
-    llm_provider: Option<String>,
-}
-
-// config.yaml を読み込む
-fn load_config() -> Result<Config, String> {
-    let home_dir = dirs::home_dir().ok_or("Could not find home directory")?;
-    let config_path = home_dir.join(".config").join("textpad").join("config.yaml");
-
-    if !config_path.exists() {
-        return Ok(Config {
-            google_gemini_api_key: None,
-            d_ytyng_api_token: None,
-            anthropic_api_key: None,
-            llm_provider: None,
-        });
-    }
-
-    let config_content = fs::read_to_string(&config_path)
-        .map_err(|e| format!("Failed to read config file: {}", e))?;
-
-    let config: Config = serde_yaml::from_str(&config_content)
-        .map_err(|e| format!("Failed to parse config file: {}", e))?;
-
-    Ok(config)
-}
-
 // 共通の Gemini API 呼び出し処理
 async fn call_gemini_api(
     request_body: &GeminiRequest,
 ) -> Result<GeminiResponse, String> {
-    let config = load_config()?;
-    let api_key = config.google_gemini_api_key
-        .ok_or("GOOGLE_GEMINI_API_KEY not found in config file")?;
+    let config = config::load().await?;
+    let api_key = config.google_gemini_api_key.clone()
+        .ok_or("google_gemini_api_key not found in config file")?;
 
     let client = get_http_client();
     let api_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
@@ -228,10 +194,14 @@ fn greet(name: &str) -> String {
 async fn create_memento_note(
     title: String,
     content: String,
-    api_token: String,
     format_type: Option<String>,
     group_id: Option<u32>,
 ) -> Result<MementoCreateResponse, String> {
+    let config = config::load().await?;
+    let api_token = config.d_ytyng_api_token.clone().filter(|t| !t.trim().is_empty()).ok_or(
+        "API トークンが設定されていません。~/.config/textpad/config.yaml に d_ytyng_api_token を設定してください。",
+    )?;
+
     let client = get_http_client();
     let api_url = "https://d.ytyng.com/api/notepad/notepad/";
 
@@ -270,7 +240,7 @@ async fn create_memento_note(
 async fn get_text_suggestion(
     text: String,
 ) -> Result<String, String> {
-    let config = load_config().map_err(|e| e.to_string())?;
+    let config = config::load().await?;
     let provider = config.llm_provider.as_deref().unwrap_or("anthropic");
 
     let system_instruction = "以下のテキストの続きを自然に書いてください。このテキストは、プログラミングの修正指示をAIエージェントに指示するためのものです。元のテキストは含めず、続きの部分のみを返してください。";
@@ -323,7 +293,7 @@ async fn get_text_suggestion(
 async fn ask_llm(
     question: String,
 ) -> Result<String, String> {
-    let config = load_config().map_err(|e| e.to_string())?;
+    let config = config::load().await?;
     let provider = config.llm_provider.as_deref().unwrap_or("anthropic");
 
     let system_instruction = "以下の質問に日本語で丁寧に回答してください。";
@@ -376,7 +346,7 @@ async fn ask_llm(
 async fn translate_text(
     text: String,
 ) -> Result<String, String> {
-    let config = load_config().map_err(|e| e.to_string())?;
+    let config = config::load().await?;
     let provider = config.llm_provider.as_deref().unwrap_or("anthropic");
 
     // 日本語の文字が含まれているかチェック (簡易判定)
@@ -463,7 +433,7 @@ This project will not be made public because it has integration functionality wi
 async fn clean_text(
     text: String,
 ) -> Result<String, String> {
-    let config = load_config().map_err(|e| e.to_string())?;
+    let config = config::load().await?;
     let provider = config.llm_provider.as_deref().unwrap_or("anthropic");
 
     match provider {
@@ -678,9 +648,9 @@ async fn generate_speech_gemini(
         println!("Generating new audio for: {}", text_trimmed);
 
         // 設定ファイルから API キーを取得
-        let config = load_config()?;
-        let api_key = config.google_gemini_api_key
-            .ok_or("GOOGLE_GEMINI_API_KEY not found in config file")?;
+        let config = config::load().await?;
+        let api_key = config.google_gemini_api_key.clone()
+            .ok_or("google_gemini_api_key not found in config file")?;
 
         let client = get_http_client();
         let api_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent";
@@ -851,10 +821,10 @@ async fn query_anthropic_stream(
     temperature: f32,
     system_message: Option<String>,
 ) -> Result<String, String> {
-    let config = load_config().map_err(|e| e.to_string())?;
+    let config = config::load().await?;
     let api_key = config
-        .anthropic_api_key
-        .ok_or("ANTHROPIC_API_KEY not found in config.yaml")?;
+        .anthropic_api_key.clone()
+        .ok_or("anthropic_api_key not found in config.yaml")?;
 
     let request_body = AnthropicRequest {
         model: "claude-haiku-4-5".to_string(),
@@ -940,10 +910,10 @@ async fn query_anthropic_stream(
 
 // Anthropic API を使った翻訳 (非ストリーミング)
 async fn translate_text_anthropic(text: String, direction: String) -> Result<String, String> {
-    let config = load_config().map_err(|e| e.to_string())?;
+    let config = config::load().await?;
     let api_key = config
-        .anthropic_api_key
-        .ok_or("ANTHROPIC_API_KEY not found in config.yaml")?;
+        .anthropic_api_key.clone()
+        .ok_or("anthropic_api_key not found in config.yaml")?;
 
     let system_message = if direction == "ja_to_en" {
         "日本語のテキストを英語に翻訳してください。元の文節構造を維持し、改行2つで区切られた各セクションをそれぞれ翻訳してください。"
@@ -1008,10 +978,10 @@ async fn translate_text_anthropic(text: String, direction: String) -> Result<Str
 
 // Anthropic API を使ったテキストクリーンアップ (非ストリーミング)
 async fn clean_text_anthropic(text: String) -> Result<String, String> {
-    let config = load_config().map_err(|e| e.to_string())?;
+    let config = config::load().await?;
     let api_key = config
-        .anthropic_api_key
-        .ok_or("ANTHROPIC_API_KEY not found in config.yaml")?;
+        .anthropic_api_key.clone()
+        .ok_or("anthropic_api_key not found in config.yaml")?;
 
     let system_message = "以下の処理を行ってください:
 1. 罫線 (─, │, ┌, ┐, └, ┘, ├, ┤, ┬, ┴, ┼ など) を削除
@@ -1122,6 +1092,14 @@ fn save_external_file(path: String, content: String) -> Result<(), String> {
     fs::write(file_path, &content).map_err(|e| format!("Cannot write file: {}", e))
 }
 
+// フロントエンドには機密を含まない設定だけを渡す。
+// エディタ起動を 1Password の認証待ちで止めないよう、config_override_command は適用しない
+#[tauri::command]
+fn get_frontend_config() -> Result<config::FrontendConfig, String> {
+    let config = config::load_local()?;
+    Ok(config::FrontendConfig::from(&config))
+}
+
 // Frontend 初期化完了時に呼ばれ、pending のファイルパスがあれば返す
 #[tauri::command]
 fn take_pending_external_file() -> Option<String> {
@@ -1155,6 +1133,7 @@ pub fn run() {
             read_external_file,
             save_external_file,
             take_pending_external_file,
+            get_frontend_config,
             speech_recognition::start_speech_recognition,
             speech_recognition::stop_speech_recognition,
             speech_recognition::is_speech_recognition_active
