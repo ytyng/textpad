@@ -233,8 +233,8 @@
       // エラー時は空の設定 = 全てデフォルト値（有効）で続行する
     }
     // 未設定の場合のデフォルトはどちらも true（有効）
-    autoCompletionEnabled = config.AUTO_COMPLETION_ENABLED !== false;
-    const showInvisibles = config.SHOW_INVISIBLES !== false;
+    autoCompletionEnabled = config.auto_completion_enabled !== false;
+    const showInvisibles = config.show_invisibles !== false;
 
     // ACE エディターを初期化
     editor = ace.edit(container);
