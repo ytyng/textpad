@@ -9,6 +9,8 @@ pub const CONFIG_OVERRIDE_COMMAND_KEY: &str = "config_override_command";
 
 const OVERRIDE_COMMAND_TIMEOUT_SECS: u64 = 60;
 
+const STDERR_MAX_CHARS: usize = 300;
+
 /// 取得失敗をキャッシュしておく時間。自動補完は入力のたびに設定を読むため、
 /// 失敗を即リトライすると 1Password の認証ダイアログが連続で出てしまう。
 const FAILURE_RETRY_INTERVAL: Duration = Duration::from_secs(60);
@@ -134,7 +136,7 @@ async fn load_from_path(path: &Path) -> Result<Config, String> {
         let yaml = run_override_command(&command).await?;
         let overrides = normalize_keys(parse_mapping(
             &yaml,
-            &format!("{CONFIG_OVERRIDE_COMMAND_KEY}: {command}"),
+            &format!("the output of {CONFIG_OVERRIDE_COMMAND_KEY}"),
         )?);
         // 取得 YAML 側に config_override_command があっても再帰取得はしない
         merge_mapping(&mut doc, &overrides);
@@ -226,13 +228,17 @@ fn merge_mapping(base: &mut serde_yaml::Mapping, over: &serde_yaml::Mapping) {
 
 /// shlex で argv に分解し、シェルを介さず実行する。シェルメタ文字が解釈されない
 /// 代わりに、パイプ・リダイレクト・変数展開は使えない。
+///
+/// エラーは IPC 経由でフロントに表示されるため、引数 (トークン等を含み得る) は載せず
+/// プログラム名だけにする。stderr は認証失敗等の唯一の手掛かりなので、切り詰めて残す。
 async fn run_override_command(command: &str) -> Result<String, String> {
     let argv = shlex::split(command).ok_or_else(|| {
-        format!("Failed to parse {CONFIG_OVERRIDE_COMMAND_KEY} (unbalanced quotes?): {command}")
+        format!("Failed to parse {CONFIG_OVERRIDE_COMMAND_KEY} (unbalanced quotes?)")
     })?;
     if argv.is_empty() {
         return Err(format!("{CONFIG_OVERRIDE_COMMAND_KEY} is empty"));
     }
+    let program = &argv[0];
 
     let output = tokio::time::timeout(
         Duration::from_secs(OVERRIDE_COMMAND_TIMEOUT_SECS),
@@ -247,25 +253,32 @@ async fn run_override_command(command: &str) -> Result<String, String> {
     .await
     .map_err(|_| {
         format!(
-            "{CONFIG_OVERRIDE_COMMAND_KEY} timed out ({OVERRIDE_COMMAND_TIMEOUT_SECS}s): {command} \
+            "{CONFIG_OVERRIDE_COMMAND_KEY} timed out ({OVERRIDE_COMMAND_TIMEOUT_SECS}s): {program} \
              (it may be waiting for 1Password or another auth prompt)"
         )
     })?
-    .map_err(|e| format!("Failed to run {CONFIG_OVERRIDE_COMMAND_KEY}: {command}: {e}"))?;
+    .map_err(|e| format!("Failed to run {CONFIG_OVERRIDE_COMMAND_KEY}: {program}: {e}"))?;
 
     if !output.status.success() {
         return Err(format!(
-            "{CONFIG_OVERRIDE_COMMAND_KEY} exited with an error (code={:?}): {command}\nstderr: {}",
+            "{CONFIG_OVERRIDE_COMMAND_KEY} exited with an error (code={:?}): {program}\nstderr: {}",
             output.status.code(),
-            String::from_utf8_lossy(&output.stderr).trim()
+            truncate_chars(String::from_utf8_lossy(&output.stderr).trim(), STDERR_MAX_CHARS)
         ));
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     if stdout.trim().is_empty() {
-        return Err(format!("{CONFIG_OVERRIDE_COMMAND_KEY} produced no output: {command}"));
+        return Err(format!("{CONFIG_OVERRIDE_COMMAND_KEY} produced no output: {program}"));
     }
     Ok(stdout)
+}
+
+fn truncate_chars(text: &str, max_chars: usize) -> String {
+    match text.char_indices().nth(max_chars) {
+        Some((index, _)) => format!("{}…", &text[..index]),
+        None => text.to_string(),
+    }
 }
 
 fn supplement_path(base: &str) -> String {
@@ -497,6 +510,32 @@ mod tests {
 
         // Assert
         assert_eq!(config.d_ytyng_api_token.as_deref(), Some("fetched"));
+    }
+
+    #[tokio::test]
+    async fn test_error_does_not_include_command_arguments() {
+        // Arrange: 引数にトークンを含むコマンドが失敗する
+        let temp = TempConfig::new(
+            "redact-args",
+            "config_override_command: /usr/bin/false --token=secret-token-value\n",
+        );
+
+        // Act
+        let error = load_from_path(&temp.path).await.unwrap_err();
+
+        // Assert
+        assert!(error.contains("/usr/bin/false"), "{error}");
+        assert!(!error.contains("secret-token-value"), "{error}");
+    }
+
+    #[test]
+    fn test_truncate_chars_keeps_multibyte_boundary() {
+        // Act
+        let truncated = truncate_chars("あいうえお", 3);
+
+        // Assert
+        assert_eq!(truncated, "あいう…");
+        assert_eq!(truncate_chars("abc", 3), "abc");
     }
 
     #[test]
