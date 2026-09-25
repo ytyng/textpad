@@ -1,9 +1,12 @@
 #[cfg(target_os = "macos")]
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+// Mutex / AppHandle は cfg の外 (グローバルの recognizer とコマンド) でも使うので常に import する
+use std::sync::Mutex;
 #[cfg(target_os = "macos")]
 use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::AppHandle;
 #[cfg(target_os = "macos")]
-use tauri::{AppHandle, Emitter};
+use tauri::Emitter;
 
 #[cfg(target_os = "macos")]
 use objc::runtime::{Class, Object, BOOL, YES, NO};

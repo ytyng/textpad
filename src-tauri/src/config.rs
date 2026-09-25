@@ -21,6 +21,7 @@ pub struct Config {
     pub google_gemini_api_key: Option<String>,
     pub d_ytyng_api_token: Option<String>,
     pub anthropic_api_key: Option<String>,
+    pub openai_api_key: Option<String>,
     pub llm_provider: Option<String>,
     #[serde(default, deserialize_with = "lenient_bool")]
     pub auto_completion_enabled: Option<bool>,
@@ -281,7 +282,7 @@ fn truncate_chars(text: &str, max_chars: usize) -> String {
     }
 }
 
-fn supplement_path(base: &str) -> String {
+pub(crate) fn supplement_path(base: &str) -> String {
     let mut path = base.to_string();
     for extra in ["/opt/homebrew/bin", "/usr/local/bin"] {
         if !base.split(':').any(|p| p == extra) {
