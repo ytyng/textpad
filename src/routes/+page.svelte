@@ -225,6 +225,10 @@
         // スクラッチパッドモード: dirty なら履歴に保存
         if (content.trim() && isDirty) {
           const fileName = await createNewFile(content);
+          // History に出す要約を作らせる。LLM を待たないよう await しない
+          invoke('generate_history_summary', { fileName }).catch((error) =>
+            console.error('Failed to start history summary:', error)
+          );
           const shortFileName = fileName.substring(0, 8) + '...';
           showSnackbar(
             `Saved editing file to ~/.config/textpad/histories/${shortFileName}.md`,

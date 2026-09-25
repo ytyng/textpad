@@ -65,6 +65,9 @@ google_gemini_api_key: "あなたのGemini APIキー"
 # Anthropic API キー（Claude を使用する場合）
 anthropic_api_key: "あなたのAnthropic APIキー"
 
+# OpenAI API キー（History の要約で fm が使えない時に使用。gpt-6-luna）
+openai_api_key: "あなたのOpenAI APIキー"
+
 # LLM プロバイダー選択（デフォルト: anthropic）
 # "anthropic": Claude Haiku 4.5 を使用（高速・低コスト）
 # "gemini": Google Gemini 2.5 Flash を使用
@@ -112,6 +115,12 @@ config_override_command: op read "op://development/textpad/config-yaml"
   - memento の API トークンも Rust 側で読む (`create_memento_note`)
   - コマンドはシェル非経由 (shlex)、PATH に Homebrew を補完、60 秒タイムアウト。失敗は 60 秒キャッシュ (自動補完で 1Password のダイアログが連発しないように)
 - AI サジェスト: `src/lib/components/AceEditor.svelte`
+- History の要約: `src-tauri/src/summary.rs`
+  - UUID のファイル名では中身が分からないので、先頭 30KB を 30 文字程度に要約して History に出す
+  - 生成元は `fm respond` (macOS 27+ のオンデバイス Foundation Models) → `openai_api_key` (gpt-6-luna) の順。過去のメモも外部へ送ることになるので、クラウド側は要約用に明示的に設定する `openai_api_key` だけにしてある (`anthropic_api_key` があっても送らない)。fm はコンテキストが 4,096 トークンしかないので先頭 2,000 文字だけ渡す
+  - fm はシェル非経由で直接起動する。FoundationModels を API で呼ぶには Swift のブリッジが要るため見送った
+  - 結果は `~/.config/textpad/history-summaries.json` (ファイル名 → 要約) に保存
+  - 生成は非同期。履歴の保存時 (`generate_history_summary`) と、History を開いて未生成のものがあった時 (`get_history_summaries`) にバックグラウンドで始まり、`history-summary-generated` イベントで一覧に反映される。同時生成は 2 件まで、失敗したファイルはアプリ再起動まで再試行しない
 - 翻訳・TTS: `src-tauri/src/lib.rs`
 - UI コントロール: `src/lib/components/Toolbar.svelte`
 

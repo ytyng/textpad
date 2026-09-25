@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { createEventDispatcher, onMount } from 'svelte';
+  import { createEventDispatcher, onDestroy } from 'svelte';
+  import { invoke } from '@tauri-apps/api/core';
+  import { listen, type UnlistenFn } from '@tauri-apps/api/event';
   import { revealItemInDir } from '@tauri-apps/plugin-opener';
   import { getFileList, loadFile, loadFilePreview, getHistoriesDir, ensureHistoriesDir } from '../utils/fileUtils';
   import { getDateTimeString } from '../svelteutils/date';
@@ -17,6 +19,39 @@
   let error = '';
   let filePreviews: Map<string, string> = new Map();
   let fileDates: Map<string, Date> = new Map();
+  // LLM で作ったファイル内容の要約 (ファイル名 → 要約)。未生成のものは Rust 側が
+  // バックグラウンドで作り、history-summary-generated イベントで届く
+  let fileSummaries: Map<string, string> = new Map();
+
+  // 要約は一覧を閉じた後に届いても次に開いた時に表から読めるので、購読はコンポーネントの寿命に合わせる
+  let unlistenSummary: UnlistenFn | null = null;
+  let destroyed = false;
+  listen<{ file_name: string; summary: string }>('history-summary-generated', (event) => {
+    fileSummaries.set(event.payload.file_name, event.payload.summary);
+    fileSummaries = fileSummaries;
+  })
+    .then((unlisten) => {
+      if (destroyed) unlisten();
+      else unlistenSummary = unlisten;
+    })
+    .catch((err) => console.error('Failed to listen for history summaries:', err));
+
+  onDestroy(() => {
+    destroyed = true;
+    unlistenSummary?.();
+  });
+
+  async function loadSummaries(fileNames: string[]) {
+    try {
+      const summaries = await invoke<Record<string, string>>('get_history_summaries', { fileNames });
+      for (const [fileName, summary] of Object.entries(summaries)) {
+        fileSummaries.set(fileName, summary);
+      }
+      fileSummaries = fileSummaries;
+    } catch (err) {
+      console.error('Failed to load history summaries:', err);
+    }
+  }
 
   async function loadFileList() {
     try {
@@ -26,6 +61,9 @@
 
       filePreviews.clear();
       fileDates.clear();
+
+      // 待たない。要約が無くても一覧はすぐに出す
+      loadSummaries(files);
 
       files.forEach(async (fileName) => {
         try {
@@ -119,8 +157,10 @@
     return new Date();
   }
   
-  function formatFileName(fileName: string): string {
-    return `📄 ${fileName.replace('.md', '')}`;
+  // 要約があればそれを、無ければ (生成前・生成失敗) UUID のファイル名を出す。
+  // summaries を引数で受けるのは、テンプレートが要約の更新で描き直されるようにするため
+  function formatFileName(fileName: string, summaries: Map<string, string>): string {
+    return `📄 ${summaries.get(fileName) ?? fileName.replace('.md', '')}`;
   }
 </script>
 
@@ -192,8 +232,8 @@
               >
                 <div class="w-full flex items-center justify-between min-w-0">
                   <div class="flex-1 min-w-0">
-                    <div class="text-sm font-medium truncate">
-                      {formatFileName(fileName)}
+                    <div class="text-sm font-medium truncate" title={fileName}>
+                      {formatFileName(fileName, fileSummaries)}
                     </div>
                     {#if fileDates.has(fileName)}
                       <div class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 truncate">
@@ -201,6 +241,11 @@
                         <span class="ml-2 text-neutral-400 dark:text-neutral-500">
                           ({humanReadableTime(fileDates.get(fileName).getTime(), 'en')})
                         </span>
+                        {#if fileSummaries.has(fileName)}
+                          <span class="ml-2 text-neutral-400 dark:text-neutral-500">
+                            {fileName.substring(0, 8)}
+                          </span>
+                        {/if}
                       </div>
                     {/if}
                     {#if filePreviews.has(fileName) && filePreviews.get(fileName)}

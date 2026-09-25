@@ -5,10 +5,12 @@ use regex::Regex;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 use tauri::Emitter;
 
 mod config;
 mod speech_recognition;
+mod summary;
 
 // 共通の HTTP クライアント（再利用可能）
 static HTTP_CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
@@ -1134,6 +1136,8 @@ pub fn run() {
             save_external_file,
             take_pending_external_file,
             get_frontend_config,
+            summary::get_history_summaries,
+            summary::generate_history_summary,
             speech_recognition::start_speech_recognition,
             speech_recognition::stop_speech_recognition,
             speech_recognition::is_speech_recognition_active
@@ -1159,8 +1163,11 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
+    #[allow(unused_variables)]
     app.run(|app_handle, event| {
         // macOS: Finder の「このアプリケーションで開く」や Dock ドロップ
+        // RunEvent::Opened は macOS / iOS にしか無いので、他の OS でも check が通るよう cfg で囲う
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
         if let tauri::RunEvent::Opened { urls } = &event {
             for url in urls {
                 if let Ok(path) = url.to_file_path() {
