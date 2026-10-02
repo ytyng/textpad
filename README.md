@@ -228,26 +228,14 @@ sips -z 256 256 /tmp/new_icon.png --out src-tauri/icons/128x128@2x.png
 sips -z 32 32 /tmp/new_icon.png --out src-tauri/icons/32x32.png
 ```
 
-3. Generate Mac icns file:
+3. Generate the Mac icns file with `build_icns.py` from the astragal repository (`resources/app-icons/`):
 
 ```bash
-# Create iconset folder
-mkdir -p /tmp/icon.iconset
-
-# Place each size
-cp src-tauri/icons/32x32.png /tmp/icon.iconset/icon_16x16@2x.png
-cp src-tauri/icons/32x32.png /tmp/icon.iconset/icon_32x32.png
-sips -z 64 64 /tmp/new_icon.png --out /tmp/icon.iconset/icon_32x32@2x.png
-cp src-tauri/icons/128x128.png /tmp/icon.iconset/icon_128x128.png
-cp src-tauri/icons/128x128@2x.png /tmp/icon.iconset/icon_128x128@2x.png
-cp src-tauri/icons/128x128@2x.png /tmp/icon.iconset/icon_256x256.png
-cp src-tauri/icons/icon.png /tmp/icon.iconset/icon_256x256@2x.png
-cp src-tauri/icons/icon.png /tmp/icon.iconset/icon_512x512.png
-sips -z 1024 1024 /tmp/new_icon.png --out /tmp/icon.iconset/icon_512x512@2x.png
-
-# Generate icns file
-iconutil -c icns /tmp/icon.iconset -o src-tauri/icons/icon.icns
+python3 ../astragal/resources/app-icons/build_icns.py src-tauri/icons/icon.png src-tauri/icons/icon.icns
+python3 ../astragal/resources/app-icons/inspect_icns.py src-tauri/icons/icon.icns
 ```
+
+Do not build the icns with `iconutil` or `pnpm tauri icon`. They write the entries smallest-first, and 1Password's "Allow ... to use SSH key" dialog upscales the first entry of the icns, so the icon looks blurry there. `build_icns.py` writes the entries largest-first.
 
 ### Icon Settings
 

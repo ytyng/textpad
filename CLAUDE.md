@@ -170,11 +170,12 @@ sips -z 256 256 /tmp/new_icon.png --out src-tauri/icons/128x128@2x.png
 sips -z 32 32 /tmp/new_icon.png --out src-tauri/icons/32x32.png
 cp /tmp/new_icon.png src-tauri/icons/icon.png
 
-// 4. Mac 用 icns ファイル生成
-mkdir -p /tmp/icon.iconset
-// (各サイズを iconset に配置)
-iconutil -c icns /tmp/icon.iconset -o src-tauri/icons/icon.icns
+// 4. Mac 用 icns ファイル生成 (astragal リポジトリの build_icns.py を使う)
+python3 ../astragal/resources/app-icons/build_icns.py src-tauri/icons/icon.png src-tauri/icons/icon.icns
+python3 ../astragal/resources/app-icons/inspect_icns.py src-tauri/icons/icon.icns
 ```
+
+icns は `iconutil` や `pnpm tauri icon` で作らない。どちらもエントリを小さい順に書き、1Password の SSH キー許可ダイアログは icns の先頭のエントリを拡大して表示するので、そこでアイコンがボケる。`build_icns.py` は大きい順に書く。
 
 #### アイコン設定値
 
