@@ -228,9 +228,10 @@ sips -z 256 256 /tmp/new_icon.png --out src-tauri/icons/128x128@2x.png
 sips -z 32 32 /tmp/new_icon.png --out src-tauri/icons/32x32.png
 ```
 
-3. Generate the Mac icns file with `build_icns.py` from the astragal repository (`resources/app-icons/`):
+3. Generate the Mac icns file with `build_icns.py` from the [astragal](https://github.com/cyberneura/astragal) repository (`resources/app-icons/`, standard library only). Clone it next to this repository if you don't have it:
 
 ```bash
+[ -d ../astragal ] || git clone https://github.com/cyberneura/astragal.git ../astragal
 python3 ../astragal/resources/app-icons/build_icns.py src-tauri/icons/icon.png src-tauri/icons/icon.icns
 python3 ../astragal/resources/app-icons/inspect_icns.py src-tauri/icons/icon.icns
 ```

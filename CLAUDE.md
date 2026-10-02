@@ -170,7 +170,8 @@ sips -z 256 256 /tmp/new_icon.png --out src-tauri/icons/128x128@2x.png
 sips -z 32 32 /tmp/new_icon.png --out src-tauri/icons/32x32.png
 cp /tmp/new_icon.png src-tauri/icons/icon.png
 
-// 4. Mac 用 icns ファイル生成 (astragal リポジトリの build_icns.py を使う)
+// 4. Mac 用 icns ファイル生成 (astragal リポジトリの build_icns.py を使う。無ければ隣に clone する)
+[ -d ../astragal ] || git clone https://github.com/cyberneura/astragal.git ../astragal
 python3 ../astragal/resources/app-icons/build_icns.py src-tauri/icons/icon.png src-tauri/icons/icon.icns
 python3 ../astragal/resources/app-icons/inspect_icns.py src-tauri/icons/icon.icns
 ```
