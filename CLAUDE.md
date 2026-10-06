@@ -40,7 +40,12 @@ npm run tauri build
 # ビルド成果物の場所
 # macOS アプリ: src-tauri/target/release/bundle/macos/textpad.app
 # DMG: src-tauri/target/release/bundle/dmg/textpad_*.dmg
+
+# ビルド・署名して /Applications に置く
+pnpm local-deploy
 ```
+
+`pnpm local-deploy` (`scripts/local-deploy.sh`) は `.app` をビルドし、Developer ID 証明書で署名して `/Applications` に移動する。プロジェクト内の `.app` は定期バッチで消されるため、常用するビルドはこれで置く。証明書は `SIGN_IDENTITY`、移動先は `DEST_DIR` で変えられる。
 
 ### ファイル保存場所
 
