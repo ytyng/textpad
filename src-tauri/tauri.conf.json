@@ -37,11 +37,6 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "macOS": {
-      "files": {
-        "../Info.plist": "Info.plist"
-      }
-    },
     "fileAssociations": [
       {
         "ext": ["txt", "md", "csv", "conf", "log", "json", "yaml", "yml", "toml", "xml", "ini", "cfg", "sh", "env"],
