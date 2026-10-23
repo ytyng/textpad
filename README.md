@@ -76,8 +76,8 @@ pnpm run tauri build
 ```
 
 Build artifacts are generated at:
-- macOS: `src-tauri/target/release/bundle/macos/textpad.app`
-- DMG: `src-tauri/target/release/bundle/dmg/textpad_<version>_aarch64.dmg`
+- macOS: `src-tauri/target/release/bundle/macos/Textpad.app`
+- DMG: `src-tauri/target/release/bundle/dmg/Textpad_<version>_aarch64.dmg`
 
 ## File Storage Location
 
