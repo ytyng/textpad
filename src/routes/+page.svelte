@@ -125,7 +125,7 @@
         editorContentStore.set(fileContent);
 
         const fileName = filePath.split('/').pop() || filePath;
-        await getCurrentWindow().setTitle(`TextPad - ${fileName}`);
+        await getCurrentWindow().setTitle(`Textpad - ${fileName}`);
 
         showSnackbar(`Opened ${fileName}`);
       } catch (error) {
@@ -220,7 +220,7 @@
           await invoke('save_external_file', { path: externalFilePath, content });
         }
         externalFilePath = null;
-        await getCurrentWindow().setTitle('TextPad ( ⇧⌘\' )');
+        await getCurrentWindow().setTitle('Textpad ( ⇧⌘\' )');
       } else {
         // スクラッチパッドモード: dirty なら履歴に保存
         if (content.trim() && isDirty) {
@@ -271,7 +271,7 @@
     }
 
     externalFilePath = null;
-    await getCurrentWindow().setTitle('TextPad ( ⇧⌘\' )');
+    await getCurrentWindow().setTitle('Textpad ( ⇧⌘\' )');
 
     // スクラッチパッドの内容を復元
     const loadedContent = await loadCurrentFile();

@@ -38,8 +38,8 @@ npm run tauri dev
 npm run tauri build
 
 # ビルド成果物の場所
-# macOS アプリ: src-tauri/target/release/bundle/macos/textpad.app
-# DMG: src-tauri/target/release/bundle/dmg/textpad_*.dmg
+# macOS アプリ: src-tauri/target/release/bundle/macos/Textpad.app
+# DMG: src-tauri/target/release/bundle/dmg/Textpad_*.dmg
 
 # ビルド・署名して /Applications に置く
 pnpm local-deploy
