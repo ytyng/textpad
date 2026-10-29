@@ -6,7 +6,7 @@
       "type": "node",
       "request": "launch",
       "cwd": "${workspaceFolder}",
-      "runtimeExecutable": "${env:HOME}/.asdf/shims/npm",
+      "runtimeExecutable": "${env:HOME}/.local/share/mise/shims/npm",
       "runtimeArgs": ["run", "tauri", "dev"],
       "console": "integratedTerminal",
       "internalConsoleOptions": "neverOpen"
@@ -16,7 +16,7 @@
       "type": "node",
       "request": "launch",
       "cwd": "${workspaceFolder}",
-      "runtimeExecutable": "${env:HOME}/.asdf/shims/npm",
+      "runtimeExecutable": "${env:HOME}/.local/share/mise/shims/npm",
       "runtimeArgs": ["run", "tauri", "build"],
       "console": "integratedTerminal",
       "internalConsoleOptions": "neverOpen"
@@ -26,7 +26,7 @@
       "type": "node",
       "request": "launch",
       "cwd": "${workspaceFolder}",
-      "runtimeExecutable": "${env:HOME}/.asdf/shims/npm",
+      "runtimeExecutable": "${env:HOME}/.local/share/mise/shims/npm",
       "runtimeArgs": ["run", "dev"],
       "console": "integratedTerminal",
       "internalConsoleOptions": "neverOpen"
