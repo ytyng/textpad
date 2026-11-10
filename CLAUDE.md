@@ -151,45 +151,13 @@ config_override_command: op read "op://development/textpad/config-yaml"
 
 ### アイコン更新手順
 
-TextPad のアイコンは memento (ytyng-mcp) のアイコン生成ツールを使用して作成してるで。
-
-#### Claude Code でのアイコン生成方法
-
-```typescript
-// 1. アイコン生成 URL を取得
-mcp__ytyng-mcp__get_icon_creator_url({
-  "pictogram": "edit",
-  "background_color": "#444444",
-  "pictogram_color": "#ffffff",
-  "margin_percent": 10,         // Mac アプリ表示に最適化
-  "size": 512,
-  "format": "png"
-})
-
-// 2. 生成された URL からダウンロード
-curl -o /tmp/new_icon.png "生成されたURL"
-
-// 3. 各サイズを生成
-sips -z 128 128 /tmp/new_icon.png --out src-tauri/icons/128x128.png
-sips -z 256 256 /tmp/new_icon.png --out src-tauri/icons/128x128@2x.png
-sips -z 32 32 /tmp/new_icon.png --out src-tauri/icons/32x32.png
-cp /tmp/new_icon.png src-tauri/icons/icon.png
-
-// 4. Mac 用 icns ファイル生成 (astragal リポジトリの build_icns.py を使う。無ければ隣に clone する)
-[ -d ../astragal ] || git clone https://github.com/cyberneura/astragal.git ../astragal
-python3 ../astragal/resources/app-icons/build_icns.py src-tauri/icons/icon.png src-tauri/icons/icon.icns
-python3 ../astragal/resources/app-icons/inspect_icns.py src-tauri/icons/icon.icns
-```
-
-icns は `iconutil` や `pnpm tauri icon` で作らない。どちらもエントリを小さい順に書き、1Password の SSH キー許可ダイアログは icns の先頭のエントリを拡大して表示するので、そこでアイコンがボケる。`build_icns.py` は大きい順に書く。
-
-#### アイコン設定値
-
-- **pictogram**: `edit` (ペンシルアイコン)
-- **background_color**: `#444444` (ミディアムグレー)
-- **pictogram_color**: `#ffffff` (白)
-- **margin_percent**: `10` (Mac での表示に最適化)
-- **size**: `512` (ベースサイズ)
+固定原画像と配置は `resources/app-icons/`、生成手順は同ディレクトリの README を参照。
+`swift scripts/prepare-macos-icons.swift resources/app-icons/layout.json` の後、
+`swift scripts/macos-icon.swift build resources/app-icons/AppIcon.iconset src-tauri/icons Textpad`
+を実行する。小さい @1x は背景内に約 10%、大きい素材は背景外に四辺各 10% の余白。
+sRGB を明示し、PNG 再読込による誤った gAMA を入れない。ICNS の先頭は 1024px、
+16/32px は ARGB。`tauri.macos.conf.json` と `src-tauri/Info.plist` で Assets.car を登録する。
+通常の `.app` ビルドでも Resources と Info.plist の配置を確認する。Windows/Linux 用 PNG/ICO は変更しない。
 
 ### 最新機能
 

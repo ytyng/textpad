@@ -1,0 +1,10 @@
+{
+  "bundle": {
+    "icon": [
+      "icons/icon.icns"
+    ],
+    "resources": {
+      "icons/Assets.car": "Assets.car"
+    }
+  }
+}

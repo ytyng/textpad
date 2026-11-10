@@ -197,53 +197,14 @@ textpad/
 
 ## Icon Update Instructions
 
-TextPad icons are created using the memento icon generation tool.
+macOS uses dedicated per-size artwork, an ARGB small-icon ICNS and Assets.car.
+The original #444444 background and white pencil are retained. Small @1x images
+use about 10% padding inside the background; larger images use 10% transparent
+padding outside it. See [generation and verification](resources/app-icons/README.md).
 
-### Icon Generation Steps
-
-1. Generate icon using memento icon tool (ytyng-mcp):
-
-```bash
-# Execute in Claude Code
-mcp__ytyng-mcp__get_icon_creator_url({
-  "pictogram": "edit",
-  "background_color": "#444444",
-  "pictogram_color": "#ffffff",
-  "margin_percent": 10,
-  "size": 512,
-  "format": "png"
-})
-```
-
-2. Resize the generated icon to various sizes:
-
-```bash
-# Save the 512x512 base icon
-curl -o /tmp/new_icon.png "generated-url"
-cp /tmp/new_icon.png src-tauri/icons/icon.png
-
-# Resize to each size
-sips -z 128 128 /tmp/new_icon.png --out src-tauri/icons/128x128.png
-sips -z 256 256 /tmp/new_icon.png --out src-tauri/icons/128x128@2x.png
-sips -z 32 32 /tmp/new_icon.png --out src-tauri/icons/32x32.png
-```
-
-3. Generate the Mac icns file with `build_icns.py` from the [astragal](https://github.com/cyberneura/astragal) repository (`resources/app-icons/`, standard library only). Clone it next to this repository if you don't have it:
-
-```bash
-[ -d ../astragal ] || git clone https://github.com/cyberneura/astragal.git ../astragal
-python3 ../astragal/resources/app-icons/build_icns.py src-tauri/icons/icon.png src-tauri/icons/icon.icns
-python3 ../astragal/resources/app-icons/inspect_icns.py src-tauri/icons/icon.icns
-```
-
-Do not build the icns with `iconutil` or `pnpm tauri icon`. They write the entries smallest-first, and 1Password's "Allow ... to use SSH key" dialog upscales the first entry of the icns, so the icon looks blurry there. `build_icns.py` writes the entries largest-first.
-
-### Icon Settings
-
-- **Background Color**: `#444444` (medium gray)
-- **Icon Color**: `#ffffff` (white)
-- **Margin**: 10% (optimized for Mac app display)
-- **Pictogram**: `edit` (pencil icon)
+Do not overwrite the macOS outputs with `tauri icon` or `iconutil`: the generator
+also preserves sRGB metadata and puts the largest ICNS image first for 1Password.
+The shared Windows/Linux images and web favicon are unchanged.
 
 ## License
 

@@ -6,5 +6,9 @@
 	<string>このアプリは音声入力機能でマイクを使用します</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>このアプリは音声をテキストに変換するために音声認識機能を使用します</string>
+	<key>CFBundleIconName</key>
+	<string>Textpad</string>
+	<key>CFBundleIconFile</key>
+	<string>icon.icns</string>
 </dict>
 </plist>
