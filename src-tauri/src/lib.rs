@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::Emitter;
 
 mod config;
+mod settings;
 mod speech_recognition;
 mod summary;
 
@@ -1102,6 +1103,45 @@ fn get_frontend_config() -> Result<config::FrontendConfig, String> {
     Ok(config::FrontendConfig::from(&config))
 }
 
+/// Settings 画面の表示内容 (CYBERNEURA-DEV-1301、settings.rs)。秘密は含まない。
+/// `load_override` が true の時だけ config_override_command を実行して待つ
+/// (既定ではキャッシュ済みの結果しか見ないので、コマンドが止まっていてもすぐ開ける)。
+#[tauri::command]
+async fn get_settings(load_override: Option<bool>) -> Result<config::SettingsView, String> {
+    config::settings_view(load_override.unwrap_or(false)).await
+}
+
+/// Settings 画面の変更をローカルの config.yaml へ保存する。override 由来のキーは拒否する。
+#[tauri::command]
+async fn save_settings(
+    patch: settings::SettingsPatch,
+    allow_drop_comments: bool,
+) -> Result<settings::SaveOutcome, String> {
+    config::save_settings(&patch, allow_drop_comments).await
+}
+
+/// config_override_command を試しに実行し、上書きする値の件数だけを返す (値は返さない)。
+#[tauri::command]
+async fn test_config_override_command(command: String) -> Result<usize, String> {
+    config::test_override_command(&command).await
+}
+
+/// 設定ファイルを既定のアプリで開く (Settings 画面の「Open config file」)。
+#[tauri::command]
+fn open_config_file() -> Result<(), String> {
+    let path = config::ensure_config_file()?;
+    tauri_plugin_opener::open_path(&path, None::<&str>)
+        .map_err(|e| format!("Failed to open {}: {e}", path.display()))
+}
+
+/// 設定ファイルを Finder で表示する (Settings 画面の「Show in Finder」)。
+#[tauri::command]
+fn reveal_config_file() -> Result<(), String> {
+    let path = config::ensure_config_file()?;
+    tauri_plugin_opener::reveal_item_in_dir(&path)
+        .map_err(|e| format!("Failed to reveal {}: {e}", path.display()))
+}
+
 // Frontend 初期化完了時に呼ばれ、pending のファイルパスがあれば返す
 #[tauri::command]
 fn take_pending_external_file() -> Option<String> {
@@ -1123,6 +1163,11 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .invoke_handler(tauri::generate_handler![
             greet,
+            get_settings,
+            save_settings,
+            test_config_override_command,
+            open_config_file,
+            reveal_config_file,
             create_memento_note,
             get_text_suggestion,
             ask_llm,

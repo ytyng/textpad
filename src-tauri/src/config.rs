@@ -68,7 +68,26 @@ where
 struct CacheEntry {
     local_mtime: Option<SystemTime>,
     loaded_at: Instant,
-    result: Result<Arc<Config>, String>,
+    /// 読み込みを始めた時の `CACHE_GENERATION`。今の世代と違えば使わない
+    generation: u64,
+    result: Result<Loaded, String>,
+}
+
+/// キャッシュの世代。Settings 画面で保存したら進める (`invalidate_cache`)。キャッシュの
+/// ロックはコマンドの実行中ずっと握られているので、ロックを取って捨てる方式だと、
+/// コマンドが認証待ちで止まっている間は保存が返らなくなる。世代なら待たずに無効にできる。
+static CACHE_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn current_generation() -> u64 {
+    CACHE_GENERATION.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// マージ済みの設定と、config_override_command の YAML が値を与えたキー。
+/// キーは Settings 画面が読み取り専用にし、ローカルへ書かないために使う。
+#[derive(Debug, Clone)]
+struct Loaded {
+    config: Arc<Config>,
+    override_keys: Arc<Vec<String>>,
 }
 
 fn cache() -> &'static Mutex<Option<CacheEntry>> {
@@ -92,12 +111,17 @@ fn local_mtime(path: &Path) -> Option<SystemTime> {
 /// コマンド側の取得元 (1Password 等) の変更はアプリを再起動するまで反映されない。
 /// ロック中に他の呼び出しを待たせることで、コマンドの多重実行を防いでいる。
 pub async fn load() -> Result<Arc<Config>, String> {
+    load_cached().await.map(|loaded| loaded.config)
+}
+
+async fn load_cached() -> Result<Loaded, String> {
     let path = config_path()?;
     let mtime = local_mtime(&path);
 
     let mut cache = cache().lock().await;
+    let generation = current_generation();
     if let Some(entry) = cache.as_ref() {
-        if entry.local_mtime == mtime {
+        if entry.local_mtime == mtime && entry.generation == generation {
             match &entry.result {
                 Ok(config) => return Ok(config.clone()),
                 Err(e) if entry.loaded_at.elapsed() < FAILURE_RETRY_INTERVAL => {
@@ -108,10 +132,11 @@ pub async fn load() -> Result<Arc<Config>, String> {
         }
     }
 
-    let result = load_from_path(&path).await.map(Arc::new);
+    let result = load_from_path(&path).await;
     *cache = Some(CacheEntry {
         local_mtime: mtime,
         loaded_at: Instant::now(),
+        generation,
         result: result.clone(),
     });
     result
@@ -130,8 +155,9 @@ fn load_local_from_path(path: &Path) -> Result<Config, String> {
     to_config(doc)
 }
 
-async fn load_from_path(path: &Path) -> Result<Config, String> {
+async fn load_from_path(path: &Path) -> Result<Loaded, String> {
     let mut doc = read_local_mapping(path)?;
+    let mut override_keys = Vec::new();
 
     if let Some(command) = override_command(&doc)? {
         let yaml = run_override_command(&command).await?;
@@ -139,11 +165,200 @@ async fn load_from_path(path: &Path) -> Result<Config, String> {
             &yaml,
             &format!("the output of {CONFIG_OVERRIDE_COMMAND_KEY}"),
         )?);
+        override_keys = crate::settings::override_key_paths(&overrides);
         // 取得 YAML 側に config_override_command があっても再帰取得はしない
         merge_mapping(&mut doc, &overrides);
     }
     doc.remove(CONFIG_OVERRIDE_COMMAND_KEY);
-    to_config(doc)
+    Ok(Loaded {
+        config: Arc::new(to_config(doc)?),
+        override_keys: Arc::new(override_keys),
+    })
+}
+
+/// キャッシュを無効にする。Settings 画面で保存した後に呼ぶ (mtime の比較だけに頼らない。
+/// 同じ秒の書き換えを見落とすファイルシステムがあるため)。ロックは取らない
+/// (`CACHE_GENERATION` を参照)。
+fn invalidate_cache() {
+    CACHE_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Settings 画面 (CYBERNEURA-DEV-1301) に出す内容。秘密は含めない: API キー等は
+/// 設定の有無だけ、override の値はキー名 (`overridden`) だけを返す。
+#[derive(Debug, Serialize)]
+pub struct SettingsView {
+    pub config_path: String,
+    /// ファイルを読めない間は false
+    pub editable: bool,
+    pub readonly_reason: Option<String>,
+    /// 保存すると消えるコメントがファイルにあるか
+    pub has_comments: bool,
+    pub backup_path: String,
+    pub backup_exists: bool,
+    pub local: crate::settings::LocalSettings,
+    /// config_override_command が値を与えるキー (フォームでは読み取り専用)
+    pub overridden: Vec<String>,
+    /// マージ済み設定を作れなかった理由 (override のコマンドの失敗等)
+    pub override_error: Option<String>,
+    /// config_override_command をまだ読み込んでいない (読み込み中) ので、
+    /// override 由来になりうる項目をロックしている。フロントは「Load」ボタンを出す
+    pub override_pending: bool,
+}
+
+/// Settings 画面が override 由来として扱うキーと、その状態。
+struct OverrideState {
+    keys: Vec<String>,
+    /// マージ済み設定を作れなかった理由
+    error: Option<String>,
+    /// まだ読み込んでいない / 読み込み中で、どのキーが上書きされるか分からない
+    pending: bool,
+}
+
+/// `wait` が false なら、config_override_command を実行も待機もしない。今のローカル
+/// ファイルに対するキャッシュ済みの結果があればそれを使い、無ければ (未読み込み・
+/// 読み込み中) どのキーが上書きされるか分からないので、ローカルにコマンドがある時は
+/// コマンドとローカル専用の項目以外をロックする (`OVERRIDE_UNKNOWN_KEYS`)。
+/// コマンドが認証待ちで止まっていても Settings をすぐ開けて、コマンド自体はもう一度
+/// 走らせずに直せるようにするため。`wait` が true なら読み込む (「Load」を押した時だけ)。
+async fn settings_override_state(path: &Path, wait: bool) -> OverrideState {
+    let result: Option<Result<Loaded, String>> = if wait {
+        Some(load_cached().await)
+    } else {
+        match cache().try_lock() {
+            Ok(cache) => cache
+                .as_ref()
+                .filter(|entry| {
+                    entry.local_mtime == local_mtime(path)
+                        && entry.generation == current_generation()
+                })
+                .map(|entry| entry.result.clone()),
+            // 読み込み中 (自動補完等がコマンドを待っている)
+            Err(_) => None,
+        }
+    };
+    let error = match result {
+        Some(Ok(loaded)) => {
+            return OverrideState {
+                keys: loaded.override_keys.as_ref().clone(),
+                error: None,
+                pending: false,
+            }
+        }
+        Some(Err(e)) => Some(e),
+        None => None,
+    };
+    let has_command = read_local_mapping(path)
+        .map(|doc| doc.contains_key(CONFIG_OVERRIDE_COMMAND_KEY))
+        .unwrap_or(false);
+    if !has_command {
+        return OverrideState {
+            keys: Vec::new(),
+            error,
+            pending: false,
+        };
+    }
+    OverrideState {
+        keys: crate::settings::OVERRIDE_UNKNOWN_KEYS
+            .iter()
+            .map(|k| k.to_string())
+            .collect(),
+        pending: error.is_none(),
+        error,
+    }
+}
+
+/// Settings 画面の表示内容をローカルファイルと (キャッシュ済みの) マージ済み設定から作る。
+/// `load_override` が true の時だけ config_override_command を実行して待つ。
+pub async fn settings_view(load_override: bool) -> Result<SettingsView, String> {
+    let path = config_path()?;
+    let state = settings_override_state(&path, load_override).await;
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("Failed to read {}: {}", path.display(), e)),
+    };
+    let target = crate::settings::resolve_write_target(&path).unwrap_or_else(|_| path.clone());
+    let backup = crate::settings::backup_path_for(&target);
+    let mut view = SettingsView {
+        config_path: path.display().to_string(),
+        editable: false,
+        readonly_reason: None,
+        has_comments: crate::settings::has_comments(&text),
+        backup_exists: backup.exists(),
+        backup_path: backup.display().to_string(),
+        local: crate::settings::LocalSettings::default(),
+        overridden: state.keys,
+        override_error: state.error,
+        override_pending: state.pending,
+    };
+    match crate::settings::parse_local(&text) {
+        Ok(doc) => {
+            view.local = crate::settings::read_local_settings(&doc);
+            view.editable = true;
+        }
+        Err(e) => view.readonly_reason = Some(e),
+    }
+    Ok(view)
+}
+
+/// Settings 画面の変更をローカルの config.yaml へ保存する。書いたらキャッシュを捨て、
+/// 次の呼び出しから新しい設定を使う。
+pub async fn save_settings(
+    patch: &crate::settings::SettingsPatch,
+    allow_drop_comments: bool,
+) -> Result<crate::settings::SaveOutcome, String> {
+    // override の判定から保存・キャッシュの破棄までを 1 つの保存として直列化する。
+    // 分かれていると、片方が config_override_command を変えた直後に、もう片方が古い
+    // 判定のまま override 由来のキーを書けてしまう
+    static SAVE_LOCK: Mutex<()> = Mutex::const_new(());
+    let _save = SAVE_LOCK.lock().await;
+    let path = config_path()?;
+    // コマンドを実行も待機もしない (壊れたコマンドを直す保存で、そのコマンドを走らせない)
+    let override_keys = settings_override_state(&path, false).await.keys;
+    let outcome = crate::settings::save_patch(&path, patch, &override_keys, allow_drop_comments)?;
+    if matches!(
+        outcome,
+        crate::settings::SaveOutcome::Saved { changed: true, .. }
+    ) {
+        invalidate_cache();
+    }
+    Ok(outcome)
+}
+
+/// Settings 画面で入力した (未保存でもよい) config_override_command を実行し、
+/// 上書きする値の**件数だけ**を返す。値そのもの (たいてい秘密) は返さない。
+pub async fn test_override_command(command: &str) -> Result<usize, String> {
+    crate::settings::validate_command(command)?;
+    let yaml = run_override_command(command.trim()).await?;
+    let overrides = parse_mapping(
+        &yaml,
+        &format!("the output of {CONFIG_OVERRIDE_COMMAND_KEY}"),
+    )?;
+    Ok(crate::settings::override_key_paths(&normalize_keys(overrides)).len())
+}
+
+/// 設定ファイルのパス。無ければ空のファイルを 600 で作る (既定のエディタで開くため)。
+pub fn ensure_config_file() -> Result<PathBuf, String> {
+    let path = config_path()?;
+    if !path.exists() {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)
+                .map_err(|e| format!("Failed to create {}: {}", dir.display(), e))?;
+        }
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        match options.open(&path) {
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(format!("Failed to create {}: {}", path.display(), e)),
+        }
+    }
+    Ok(path)
 }
 
 /// ファイルが無ければ空の mapping を返す。
@@ -333,7 +548,7 @@ mod tests {
         );
 
         // Act
-        let config = load_from_path(&temp.path).await.unwrap();
+        let config = load_from_path(&temp.path).await.unwrap().config;
 
         // Assert
         assert_eq!(config.anthropic_api_key.as_deref(), Some("local-key"));
@@ -348,7 +563,7 @@ mod tests {
         let path = std::env::temp_dir().join("textpad-config-test-does-not-exist/config.yaml");
 
         // Act
-        let config = load_from_path(&path).await.unwrap();
+        let config = load_from_path(&path).await.unwrap().config;
 
         // Assert
         assert!(config.anthropic_api_key.is_none());
@@ -367,12 +582,15 @@ mod tests {
         );
 
         // Act
-        let config = load_from_path(&temp.path).await.unwrap();
+        let loaded = load_from_path(&temp.path).await.unwrap();
+        let config = loaded.config;
 
         // Assert
         assert_eq!(config.anthropic_api_key.as_deref(), Some("fetched-key"));
         assert_eq!(config.show_invisibles, Some(true));
         assert_eq!(config.llm_provider.as_deref(), Some("gemini"));
+        // Settings 画面が読み取り専用にするキー (show_invisibles はローカルからしか読まないので除く)
+        assert_eq!(loaded.override_keys.as_slice(), ["anthropic_api_key"]);
     }
 
     #[tokio::test]
@@ -384,7 +602,7 @@ mod tests {
         );
 
         // Act
-        let config = load_from_path(&temp.path).await.unwrap();
+        let config = load_from_path(&temp.path).await.unwrap().config;
 
         // Assert
         assert_eq!(config.d_ytyng_api_token.as_deref(), Some("fetched"));
@@ -427,7 +645,7 @@ mod tests {
         );
 
         // Act
-        let config = load_from_path(&temp.path).await.unwrap();
+        let config = load_from_path(&temp.path).await.unwrap().config;
 
         // Assert
         assert_eq!(config.auto_completion_enabled, Some(false));
@@ -443,7 +661,7 @@ mod tests {
         );
 
         // Act
-        let config = load_from_path(&temp.path).await.unwrap();
+        let config = load_from_path(&temp.path).await.unwrap().config;
 
         // Assert
         assert_eq!(config.anthropic_api_key.as_deref(), Some("local-key"));
@@ -460,7 +678,7 @@ mod tests {
         );
 
         // Act
-        let config = load_from_path(&temp.path).await.unwrap();
+        let config = load_from_path(&temp.path).await.unwrap().config;
 
         // Assert
         assert_eq!(config.anthropic_api_key.as_deref(), Some("lower-key"));
@@ -476,7 +694,7 @@ mod tests {
         );
 
         // Act
-        let config = load_from_path(&temp.path).await.unwrap();
+        let config = load_from_path(&temp.path).await.unwrap().config;
 
         // Assert
         assert_eq!(config.anthropic_api_key.as_deref(), Some("fetched-key"));
@@ -492,7 +710,7 @@ mod tests {
         );
 
         // Act
-        let config = load_from_path(&temp.path).await.unwrap();
+        let config = load_from_path(&temp.path).await.unwrap().config;
 
         // Assert
         assert_eq!(config.anthropic_api_key.as_deref(), Some("fetched-key"));
@@ -507,7 +725,7 @@ mod tests {
         );
 
         // Act
-        let config = load_from_path(&temp.path).await.unwrap();
+        let config = load_from_path(&temp.path).await.unwrap().config;
 
         // Assert
         assert_eq!(config.d_ytyng_api_token.as_deref(), Some("fetched"));

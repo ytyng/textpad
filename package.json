@@ -1,6 +1,6 @@
 {
   "name": "textpad",
-  "version": "0.6.3",
+  "version": "0.7.0",
   "description": "",
   "type": "module",
   "scripts": {
@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "test": "node --experimental-strip-types tests/settings-form.test.mts",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "format-test:sql": "tsx src/lib/code-formatter/tests/sql.ts",
     "tauri": "tauri",

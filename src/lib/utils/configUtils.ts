@@ -15,3 +15,6 @@ export async function loadConfig(): Promise<Config> {
     show_invisibles: config.show_invisibles ?? undefined
   };
 }
+
+/// Settings 画面で保存した時に window へ出すイベント。AceEditor が受けて表示設定を読み直す。
+export const CONFIG_CHANGED_EVENT = 'textpad-config-changed';

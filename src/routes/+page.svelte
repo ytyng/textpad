@@ -9,6 +9,7 @@
   import Snackbar from '$lib/components/Snackbar.svelte';
   import FileList from '$lib/components/FileList.svelte';
   import HelpDialog from '$lib/components/HelpDialog.svelte';
+  import SettingsModal from '$lib/components/SettingsModal.svelte';
   import {
     editorContentStore,
     snackbarStore,
@@ -29,6 +30,8 @@
   let content = $state('');
   let showFileList = $state(false);
   let showHelpDialog = $state(false);
+  /// Settings 画面 (ツールバーの Settings、Cmd+,)
+  let showSettings = $state(false);
   let saveTimeoutId: number | null = null;
   let audioCacheClearTimeoutId: number | null = null;
   let originalContent = $state(''); // ファイルから読み込んだ元の内容
@@ -150,8 +153,13 @@
 
     // キーボードショートカットの設定
     const handleKeydown = (event: KeyboardEvent) => {
+      // Settings 画面が開いている間は、裏のエディタへのショートカットを止める
+      if (showSettings) return;
       if (event.metaKey || event.ctrlKey) {
-        if (event.key === 'n') {
+        if (event.key === ',') {
+          event.preventDefault();
+          showSettings = true;
+        } else if (event.key === 'n') {
           event.preventDefault();
           handleNewFile();
         } else if (event.key === 's') {
@@ -783,6 +791,7 @@
     on:readAloud={handleReadAloud}
     on:openClipboardPalette={handleOpenClipboardPalette}
     on:showHelp={handleShowHelp}
+    on:openSettings={() => (showSettings = true)}
     on:askLLM={handleAskLLM}
   />
   
@@ -841,6 +850,10 @@
   />
   
   <!-- ヘルプダイアログ -->
+  {#if showSettings}
+    <SettingsModal onClose={() => (showSettings = false)} />
+  {/if}
+
   <HelpDialog
     bind:show={showHelpDialog}
     on:close={() => showHelpDialog = false}
