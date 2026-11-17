@@ -17,6 +17,7 @@
     readAloud: { method: 'browser' | 'gemini' };
     openClipboardPalette: void;
     showHelp: void;
+    openSettings: void;
   }>();
 
   let isRecording = $state(false);
@@ -100,6 +101,10 @@
 
   function handleShowHelp() {
     dispatch('showHelp');
+  }
+
+  function handleOpenSettings() {
+    dispatch('openSettings');
   }
 
   onMount(() => {
@@ -256,6 +261,15 @@
     </button>
   </div>
   <div class="flex gap-1 items-center pe-1">
+    <button
+      class="toolbar-button"
+      on:click={handleOpenSettings}
+      title="Settings (Cmd+,)"
+      data-annotate="button-open-settings"
+    >
+      <i class="bi bi-gear text-sm"></i>
+      <span class="hidden sm:inline">Settings</span>
+    </button>
     <button
       class="toolbar-button"
       on:click={handleShowHelp}

@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { createEventDispatcher } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { editorStore } from '../stores/editorStore';
-  import { loadConfig, type Config } from '../utils/configUtils';
+  import { CONFIG_CHANGED_EVENT, loadConfig, type Config } from '../utils/configUtils';
   import { browser } from '$app/environment';
 
   export let value: string = '';
@@ -210,6 +210,21 @@
     }, 1000);
   }
 
+  /// Settings 画面 (CYBERNEURA-DEV-1301) の保存後に呼ばれる
+  async function applySavedConfig() {
+    try {
+      const config = await loadConfig();
+      autoCompletionEnabled = config.auto_completion_enabled !== false;
+      editor?.setOption('showInvisibles', config.show_invisibles !== false);
+    } catch (error) {
+      console.error('Failed to reload config:', error);
+    }
+  }
+
+  onDestroy(() => {
+    window.removeEventListener(CONFIG_CHANGED_EVENT, applySavedConfig);
+  });
+
   onMount(async () => {
     if (!browser) return;
 
@@ -293,6 +308,9 @@
       vScrollBarAlwaysVisible: false,
       readOnly: readonly
     });
+
+    // Settings 画面で保存したら、自動補完・ホワイトスペース表示を読み直して反映する
+    window.addEventListener(CONFIG_CHANGED_EVENT, applySavedConfig);
 
     // VSCode キーバインドを設定
     editor.setKeyboardHandler('ace/keyboard/vscode');

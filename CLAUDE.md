@@ -129,6 +129,35 @@ config_override_command: op read "op://development/textpad/config-yaml"
 - 翻訳・TTS: `src-tauri/src/lib.rs`
 - UI コントロール: `src/lib/components/Toolbar.svelte`
 
+### Settings 画面 (CYBERNEURA-DEV-1301)
+
+ツールバーの **Settings** (歯車) か Cmd+, で開くフォーム (`src/lib/components/SettingsModal.svelte`)。
+対象は config.yaml の全キー (API キー / トークン 4 つ・`llm_provider`・`auto_completion_enabled`・
+`show_invisibles`・`config_override_command`)。フォームの検証と保存パッチは
+`src/lib/utils/settingsForm.ts` の純関数 (`tests/settings-form.test.mts`、`pnpm test`)、読み書きは
+`src-tauri/src/settings.rs` (Tauri 非依存。単体テストあり)。コマンドは `get_settings` /
+`save_settings` / `test_config_override_command` / `open_config_file` / `reveal_config_file`。
+
+- **ローカルのファイルだけを読み書きする。** 保存はロックの中でファイルを読み直し、変えた項目
+  だけを差し替える。`config_override_command` が出す値をローカルへ書き戻すと秘密が平文で落ちる
+  ため。override が与えるキーはキャッシュ (`Loaded::override_keys`) で判定し、フォームは読み取り
+  専用、バックエンドも拒否する。表示の 2 項目 (`auto_completion_enabled` / `show_invisibles`) は
+  ローカルからしか読まれないので override の対象外 (`LOCAL_ONLY_FIELDS`)。
+- **Settings を開く・保存する時はコマンドを実行も待機もしない** (キャッシュ済みの結果だけを見る)。
+  結果が無い間はコマンドとローカル専用の項目以外をロックし (`override_pending`)、「Load」を押した
+  時だけ実行して待つ。コマンドが認証待ちで止まっていても開けて、壊れたコマンドを走らせずに直せる。
+- **秘密はフロントに返さない** (`secrets_set` に名前だけ)。入力は「1Password から取得 (推奨)」
+  (override に書く YAML と `op read` の例をコピー) と「直接入力」。Test は上書きするキーの件数だけ。
+- **形式は YAML のまま。** 保存は構造から書き直すのでコメントが消える。コメントのあるファイルは
+  一度確認し、初回の上書き前に `config.yaml.bak` (600、書き切ってから rename、既にあれば触らない)
+  を残す。逃げ道は「Open config file」と「Show in Finder」。読めないファイルには書かない。
+- 一時ファイルは一意な名前を `create_new` で作り、config.yaml が symlink ならリンク先を書く。
+- 旧形式の大文字キーは読む時に小文字として扱い、その項目を変えた時は大文字のキーも消す。
+- 保存したらキャッシュを無効にし (mtime の比較とは別に明示的に。`CACHE_GENERATION` を進めるだけで
+  ロックは取らない — ロックはコマンドの実行中ずっと握られているので、取りに行くとコマンドが
+  認証待ちの間は保存が返らない)、window に `textpad-config-changed`
+  を出す。AceEditor が受けて自動補完・ホワイトスペース表示を読み直す (再起動不要)。
+
 ### AI 支援での注意点
 
 1. **Tauri v2 の権限設定**: capabilities/default.json の設定が critical
@@ -205,7 +234,6 @@ sRGB を明示し、PNG 再読込による誤った gAMA を入れない。ICNS 
 - [ ] キーボードショートカットの拡充
 - [ ] ファイル検索機能
 - [ ] 複数タブ対応
-- [ ] 設定画面の追加
 - [ ] 音声読み上げの停止機能
 - [ ] より多くの言語への対応
 
