@@ -301,11 +301,13 @@
               Read-only: {view.readonly_reason}
             </p>
           {/if}
-          {#if view.override_pending}
+          {#if view.override_pending || view.override_error}
             <div class="flex items-center gap-2 text-amber-600 dark:text-amber-400" data-annotate="text-override-pending">
               <span class="flex-1">
-                config_override_command has not been loaded yet, so the values it may provide are
-                locked. You can still change the command itself.
+                {view.override_pending
+                  ? "config_override_command has not been loaded yet, so the values it may provide are locked."
+                  : "config_override_command could not be loaded (see below), so the values it may provide are locked."}
+                You can still change the command itself.
               </span>
               <button
                 type="button"
@@ -319,7 +321,7 @@
                   loadingOverride = false;
                 }}
               >
-                {loadingOverride ? "Loading..." : "Load"}
+                {loadingOverride ? "Loading..." : view.override_pending ? "Load" : "Retry"}
               </button>
             </div>
           {/if}
@@ -444,7 +446,10 @@
               disabled={locked("config_override_command")}
               value={values.overrideCommand}
               oninput={(e) => {
-                if (values) values.overrideCommand = e.currentTarget.value;
+                if (values) {
+                  values.overrideCommand = e.currentTarget.value;
+                  values.clearOverrideCommand = false;
+                }
                 testResult = null;
               }}
             />
@@ -477,9 +482,13 @@
               class={smallButton}
               data-annotate="button-reset-config_override_command"
               title="Remove the command from config.yaml"
-              disabled={locked("config_override_command") || values.overrideCommand === ""}
+              disabled={locked("config_override_command") ||
+                (values.overrideCommand === "" && !values.overrideCommandPresent) ||
+                (values.overrideCommand === "" && values.clearOverrideCommand)}
               onclick={() => {
-                if (values) values.overrideCommand = "";
+                if (!values) return;
+                values.overrideCommand = "";
+                values.clearOverrideCommand = true;
                 testResult = null;
               }}
             >

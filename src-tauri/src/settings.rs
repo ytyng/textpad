@@ -71,6 +71,8 @@ pub struct LocalSettings {
     pub auto_completion_enabled: Option<bool>,
     pub show_invisibles: Option<bool>,
     pub config_override_command: Option<String>,
+    /// キーがファイルにあるか (値が空・不正でも true)。フォームが Reset で消せるように
+    pub config_override_command_present: bool,
     /// 値の入っている秘密の項目名 (`SECRET_FIELDS` のうち)
     pub secrets_set: Vec<String>,
     /// 想定外の型の値 (キーと説明)。フォームは説明を出し、ユーザーが置き換えるまで触らない
@@ -197,6 +199,8 @@ pub fn read_local_settings(doc: &Mapping) -> LocalSettings {
         .collect();
     out.llm_provider = llm_provider;
     out.config_override_command = command;
+    out.config_override_command_present =
+        get_normalized(doc, CONFIG_OVERRIDE_COMMAND_KEY).is_some();
     out.secrets_set = secrets;
     // config.rs の lenient_bool と同じく、文字列の true / false も受け付ける
     let flag = |key: &str, out: &mut LocalSettings| match get_normalized(doc, key) {

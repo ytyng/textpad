@@ -222,6 +222,15 @@ struct OverrideState {
 /// 走らせずに直せるようにするため。`wait` が true なら読み込む (「Load」を押した時だけ)。
 async fn settings_override_state(path: &Path, wait: bool) -> OverrideState {
     let result: Option<Result<Loaded, String>> = if wait {
+        // 明示的な再読み込み (Load / Retry)。前回の失敗のキャッシュ (60 秒) は待たない
+        let failed = cache()
+            .try_lock()
+            .ok()
+            .and_then(|cache| cache.as_ref().map(|entry| entry.result.is_err()))
+            .unwrap_or(false);
+        if failed {
+            invalidate_cache();
+        }
         Some(load_cached().await)
     } else {
         match cache().try_lock() {

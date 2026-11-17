@@ -15,6 +15,7 @@ const local = (over: Partial<LocalSettings> = {}): LocalSettings => ({
   auto_completion_enabled: null,
   show_invisibles: null,
   config_override_command: null,
+  config_override_command_present: false,
   secrets_set: [],
   invalid: [],
   ...over,
@@ -72,4 +73,16 @@ test('validation only judges changed fields', () => {
 test('override paths cover their children only', () => {
   assert.ok(isOverridden(['openai_api_key'], 'openai_api_key'));
   assert.ok(!isOverridden(['openai_api_key'], 'openai_api_key_extra'));
+});
+
+test('reset removes a command key that is present but empty or invalid', () => {
+  const initial = initialValues(local({ config_override_command: null, config_override_command_present: true }));
+  assert.ok(isEmptyPatch(buildPatch(structuredClone(initial), initial, [])));
+  const values = structuredClone(initial);
+  values.clearOverrideCommand = true;
+  assert.deepEqual(buildPatch(values, initial, []), { config_override_command: { op: 'unset' } });
+  const absent = initialValues(local());
+  const cleared = structuredClone(absent);
+  cleared.clearOverrideCommand = true;
+  assert.ok(isEmptyPatch(buildPatch(cleared, absent, [])));
 });

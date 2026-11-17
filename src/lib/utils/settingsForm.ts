@@ -23,6 +23,8 @@ export interface LocalSettings {
   auto_completion_enabled: boolean | null;
   show_invisibles: boolean | null;
   config_override_command: string | null;
+  /// キーがファイルにあるか (値が空・不正でも true)
+  config_override_command_present: boolean;
   secrets_set: string[];
   invalid: { field: string; message: string }[];
 }
@@ -72,6 +74,10 @@ export const OVERRIDE_YAML_TEMPLATE =
 export interface FormValues {
   llmProvider: string;
   overrideCommand: string;
+  /// Reset を押した: ファイルの config_override_command を消す (値が空・不正で残っている時も)
+  clearOverrideCommand: boolean;
+  /// 読み込んだ時、ファイルに config_override_command のキーがあったか
+  overrideCommandPresent: boolean;
   autoCompletion: Toggle;
   showInvisibles: Toggle;
   /// 秘密ごとの入力方法。'op' = 1Password (推奨) / 'direct' = config.yaml に書く
@@ -97,6 +103,8 @@ export function initialValues(local: LocalSettings): FormValues {
   return {
     llmProvider: local.llm_provider ?? '',
     overrideCommand: local.config_override_command ?? '',
+    clearOverrideCommand: false,
+    overrideCommandPresent: local.config_override_command_present,
     autoCompletion: toggle(local.auto_completion_enabled),
     showInvisibles: toggle(local.show_invisibles),
     secretMode: mode,
@@ -171,6 +179,16 @@ function toggleChange(current: Toggle, initial: Toggle): Change<boolean> | undef
   return current === '' ? { op: 'unset' } : { op: 'set', value: current === 'true' };
 }
 
+/// config_override_command の変更。Reset (`clearOverrideCommand`) で空にした時は、ファイルに
+/// キーがあれば消す (値が空・不正で残っていて、テキストの比較では変化が無く見える時も)。
+export function commandChange(values: FormValues, initial: FormValues): Change<string> | undefined {
+  const now = values.overrideCommand.trim();
+  if (now === '' && values.clearOverrideCommand) {
+    return initial.overrideCommandPresent ? { op: 'unset' } : undefined;
+  }
+  return textChange(values.overrideCommand, initial.overrideCommand);
+}
+
 /// 保存パッチ: 読み込んだ時から変わった項目だけ。override 由来の項目は入れない。
 export function buildPatch(
   values: FormValues,
@@ -181,7 +199,7 @@ export function buildPatch(
   const editable = (field: string) => !isOverridden(overridden, field);
   const provider = textChange(values.llmProvider, initial.llmProvider);
   if (provider && editable('llm_provider')) patch.llm_provider = provider;
-  const command = textChange(values.overrideCommand, initial.overrideCommand);
+  const command = commandChange(values, initial);
   if (command && editable('config_override_command')) patch.config_override_command = command;
   // 表示の 2 項目はローカルからしか読まれないので override の対象外 (settings.rs の LOCAL_ONLY_FIELDS)
   const completion = toggleChange(values.autoCompletion, initial.autoCompletion);
