@@ -42,8 +42,10 @@ const CHUNK_RE = /\S+/g;
 const NON_PROSE_CHUNK_RE = /[\/\\@=]|^[-#$%&]+[A-Za-z0-9]/;
 
 const HTML_TAG_RE = /<[^<>]+>/g;
-// 引用 (>) の中のコードブロックも拾う
-const FENCE_RE = /^\s{0,3}(?:>\s{0,3})*(`{3,}|~{3,})\s*(.*)$/;
+// コードブロックの囲み。引用 (>) やリスト項目 (- / 1.) の中のものも拾う。
+// 入れ子のリストでは字下げが深くなるので、字下げの幅は問わない (開きと閉じを同じ基準で拾うことを優先)。
+// [1] = 囲みの前のリスト記号、[2] = 囲み、[3] = 囲みの後ろの文字
+const FENCE_RE = /^\s*(?:>\s*)*((?:(?:[-*+]|\d{1,9}[.)])\s+)*)(`{3,}|~{3,})\s*(.*)$/;
 const WORD_CHAR_RE = /[A-Za-z\u00C0-\u024F0-9_]/;
 
 /// chars の [from, to) を空白にする
@@ -151,7 +153,7 @@ export function wordsInLine(line: string): { start: number; end: number; word: s
 
 /// 行頭の引用記号 (>) の個数
 function quoteDepth(line: string): number {
-  const prefix = /^\s{0,3}((?:>\s{0,3})*)/.exec(line)?.[1] ?? '';
+  const prefix = /^\s*((?:>\s*)*)/.exec(line)?.[1] ?? '';
   return prefix.replace(/[^>]/g, '').length;
 }
 
@@ -168,8 +170,9 @@ export function fencedCodeRows(lines: readonly string[]): boolean[] {
     }
     const m = FENCE_RE.exec(line);
     if (fence === null) {
-      if (m) {
-        fence = m[1];
+      // ``` の後ろにバッククォートがある行 (```code``` のようなインラインコード) は囲みではない
+      if (m && !(m[2][0] === '`' && m[3].includes('`'))) {
+        fence = m[2];
         fenceQuoteDepth = quoteDepth(line);
         result.push(true);
       } else {
@@ -178,8 +181,9 @@ export function fencedCodeRows(lines: readonly string[]): boolean[] {
       continue;
     }
     result.push(true);
-    // 閉じるのは、開いた時と同じ記号で同じ長さ以上の、後ろに何も書かれていない囲みだけ
-    if (m && m[1][0] === fence[0] && m[1].length >= fence.length && m[2] === '') {
+    // 閉じるのは、開いた時と同じ記号で同じ長さ以上の、後ろに何も書かれていない囲みだけ。
+    // リスト記号の付いた行 (- ```) は囲みの中身であって、閉じではない
+    if (m && m[1] === '' && m[2][0] === fence[0] && m[2].length >= fence.length && m[3] === '') {
       fence = null;
     }
   }

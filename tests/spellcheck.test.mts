@@ -95,6 +95,13 @@ test('引用の中のコードブロック', () => {
   assert.deepEqual(fencedCodeRows(['> > ```', '> > cod', '> still', '```', 'cod']), [true, true, false, true, true]);
   // 引用の外の囲みは、空行では終わらない
   assert.deepEqual(fencedCodeRows(['```', '', '> q', '```', 'x']), [true, true, true, true, false]);
+  // リスト項目の中の囲み。字下げした閉じで閉じ、後ろの文章は検査の対象に戻る
+  assert.deepEqual(fencedCodeRows(['- ```', '  cod', '  ```', '', 'prose']), [true, true, true, false, false]);
+  assert.deepEqual(fencedCodeRows(['1. item', '    - ```sh', '      cod', '      ```', 'x']), [false, true, true, true, false]);
+  // 囲みの中のリスト記号付きの行は閉じではない
+  assert.deepEqual(fencedCodeRows(['```', '- ```', '```', 'x']), [true, true, true, false]);
+  // 1 行のインラインコードは囲みを開かない
+  assert.deepEqual(fencedCodeRows(['```code``` text', 'x']), [false, false]);
   // 後ろに文字がある囲みでは閉じない
   assert.deepEqual(fencedCodeRows(['```', '``` js', '```', 'x']), [true, true, true, false]);
 });
