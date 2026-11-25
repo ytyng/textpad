@@ -90,6 +90,11 @@ test('長い行でも時間が掛からず、上限を超える行は検査し�
 
 test('引用の中のコードブロック', () => {
   assert.deepEqual(fencedCodeRows(['> ```sh', '> cod', '> ```', 'after']), [true, true, true, false]);
+  // 閉じが無くても、引用を抜ければ囲みは終わる。抜けた行が新しい囲みを開くこともある
+  assert.deepEqual(fencedCodeRows(['> ```', '> cod', '', 'prose', '> x']), [true, true, false, false, false]);
+  assert.deepEqual(fencedCodeRows(['> > ```', '> > cod', '> still', '```', 'cod']), [true, true, false, true, true]);
+  // 引用の外の囲みは、空行では終わらない
+  assert.deepEqual(fencedCodeRows(['```', '', '> q', '```', 'x']), [true, true, true, true, false]);
   // 後ろに文字がある囲みでは閉じない
   assert.deepEqual(fencedCodeRows(['```', '``` js', '```', 'x']), [true, true, true, false]);
 });

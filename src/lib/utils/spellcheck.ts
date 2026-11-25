@@ -13,7 +13,13 @@ export interface CheckOptions {
   /// 検査する行の範囲 (両端を含む)。省略時は全行
   firstRow?: number;
   lastRow?: number;
-  /// 各行が Markdown のコードブロックの中か (fencedCodeRows の結果)。中の行は検査しない。
+  /// 行頭の引用記号 (>) の個数
+function quoteDepth(line: string): number {
+  const prefix = /^\s{0,3}((?:>\s{0,3})*)/.exec(line)?.[1] ?? '';
+  return prefix.replace(/[^>]/g, '').length;
+}
+
+/// 各行が Markdown のコードブロックの中か (fencedCodeRows の結果)。中の行は検査しない。
   /// 先頭から数えないと決まらないので、呼ぶ側が本文の変更時にだけ作り直して使い回す
   fenced?: readonly boolean[] | null;
   /// 利用者が無視すると決めた語 (小文字)
@@ -149,15 +155,28 @@ export function wordsInLine(line: string): { start: number; end: number; word: s
   return words;
 }
 
+/// 行頭の引用記号 (>) の個数
+function quoteDepth(line: string): number {
+  const prefix = /^\s{0,3}((?:>\s{0,3})*)/.exec(line)?.[1] ?? '';
+  return prefix.replace(/[^>]/g, '').length;
+}
+
 /// 各行が Markdown のコードブロックの中 (囲みの行自身を含む) かどうか
 export function fencedCodeRows(lines: readonly string[]): boolean[] {
   const result: boolean[] = [];
   let fence: string | null = null;
+  // 囲みを開いた行の引用 (>) の深さ。引用の中の囲みは、閉じが無くても引用が終われば終わる
+  let fenceQuoteDepth = 0;
   for (const line of lines) {
+    if (fence !== null && fenceQuoteDepth > 0 && quoteDepth(line) < fenceQuoteDepth) {
+      // 引用を抜けた。この行は囲みの外として、下で改めて判定する
+      fence = null;
+    }
     const m = FENCE_RE.exec(line);
     if (fence === null) {
       if (m) {
         fence = m[1];
+        fenceQuoteDepth = quoteDepth(line);
         result.push(true);
       } else {
         result.push(false);
