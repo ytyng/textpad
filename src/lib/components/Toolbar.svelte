@@ -3,6 +3,7 @@
   import { get } from 'svelte/store';
   import { editorStore } from '../stores/editorStore';
   import VoiceInputButton from './VoiceInputButton.svelte';
+  import { spellCheckEnabled, toggleSpellCheck } from '../stores/spellCheckStore';
 
   const dispatch = createEventDispatcher<{
     newFile: void;
@@ -122,6 +123,10 @@
 
   .toolbar-button {
     @apply flex items-center gap-1 text-sm px-1.5 py-1 text-neutral-700 rounded hover:bg-neutral-200 active:bg-neutral-300 transition-colors dark:text-neutral-300 dark:hover:bg-neutral-700 dark:active:bg-neutral-600;
+  }
+
+  .toolbar-button.spellcheck-on {
+    @apply text-blue-700 bg-blue-100 hover:bg-blue-200 dark:text-blue-300 dark:bg-blue-900 dark:hover:bg-blue-800;
   }
 
   .menu-button {
@@ -261,6 +266,20 @@
     </button>
   </div>
   <div class="flex gap-1 items-center pe-1">
+    <!-- スペルチェックの ON / OFF (CYBERNEURA-DEV-1369)。ON の間は色を付ける -->
+    <button
+      class="toolbar-button"
+      class:spellcheck-on={$spellCheckEnabled}
+      on:click={toggleSpellCheck}
+      aria-pressed={$spellCheckEnabled}
+      title={$spellCheckEnabled
+        ? "Spell check: ON (English, Markdown / plain text). Click to turn off"
+        : "Spell check: OFF. Click to turn on"}
+      data-annotate="button-toggle-spellcheck"
+    >
+      <i class="bi bi-spellcheck text-sm"></i>
+      <span class="hidden sm:inline">Spell</span>
+    </button>
     <button
       class="toolbar-button"
       on:click={handleOpenSettings}
