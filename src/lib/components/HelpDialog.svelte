@@ -104,6 +104,18 @@
 
           <section>
             <h3 class="font-medium text-neutral-900 dark:text-neutral-100 mb-2">
+              <i class="bi bi-spellcheck mr-1"></i>
+              Spell Check
+            </h3>
+            <p class="text-xs leading-relaxed">
+              Misspelled English words are underlined in Markdown and plain text files.
+              Right-click an underlined word for suggestions or to ignore it.
+              Turn it on or off with the Spell button in the toolbar.
+            </p>
+          </section>
+
+          <section>
+            <h3 class="font-medium text-neutral-900 dark:text-neutral-100 mb-2">
               <i class="bi bi-folder mr-1"></i>
               File Management
             </h3>

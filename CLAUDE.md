@@ -129,6 +129,31 @@ config_override_command: op read "op://development/textpad/config-yaml"
 - 翻訳・TTS: `src-tauri/src/lib.rs`
 - UI コントロール: `src/lib/components/Toolbar.svelte`
 
+### スペルチェック (CYBERNEURA-DEV-1369)
+
+ツールバー右側の **Spell** ボタンで ON / OFF を切り替える (既定 ON)。ON の間、英単語の綴りの誤りに
+赤い点線の下線が付き、右クリックで候補への置き換えと「Ignore」(以後その語を誤りとしない) ができる。
+
+- **ACE は本文を自前で描画するので、WebView 標準のスペルチェック (`spellcheck` 属性) は効かない。**
+  そのため辞書 (`nspell` + `dictionary-en`、米国英語の Hunspell 辞書) を同梱し、ACE のマーカーで下線を引く。
+  辞書は ON の時に初めて dynamic import する (約 550KB)。OS の辞書 (NSSpellChecker) は使っていない
+- 語の切り出しと判定は `src/lib/utils/spellcheck.ts` の純関数 (`tests/spellcheck.test.mts`、`pnpm test`)。
+  検査しないもの: 日本語等の非ラテン文字、アクセント付きの語、全部大文字・camelCase・数字や `_` 入りの語、
+  URL / パス / メールアドレス / `key=value` / `--flag`、`file.ext` のようにピリオドで直結した語、
+  インラインコード、Markdown のコードブロック・リンク先、HTML タグ
+- 対象は ACE のモードが `markdown` / `text` の時だけ (`SPELLCHECK_MODES`)。ソースコードには下線を出さない
+- 検査するのは画面に見えている行 + 上下 20 行だけで、入力・スクロールの 300ms 後に引き直す
+  (`AceEditor.svelte` の `runSpellCheck`)。辞書の読み込みは `src/lib/utils/spellChecker.ts`
+- ON / OFF と無視する語は localStorage (`textpad.spellCheck.enabled` / `textpad.spellCheck.ignoredWords`)。
+  config.yaml には持たない (`src/lib/stores/spellCheckStore.ts`)
+- 下線は入力に最大 300ms 遅れるので、候補メニューを出す時と置き換える時に、その位置に今もその語が
+  1 語としてあるかを確かめる (`isStillMisspelledWord`)。1 行 5,000 文字を超える行は検査せず、
+  30 文字を超える語には候補を出さない (nspell の候補探索が同期で数秒掛かるため)
+- textpad は配布していないので、`nspell` (MIT) / `dictionary-en` (MIT AND BSD) のライセンス表示は
+  同梱していない。配布することになったら THIRD-PARTY-NOTICES が要る
+- `dictionary-en` は package.json の exports が `index.js` (Node の fs で読む) だけなので、
+  辞書ファイルは `node_modules/dictionary-en/index.aff?raw` を相対パスで取り込んでいる
+
 ### Settings 画面 (CYBERNEURA-DEV-1301)
 
 ツールバーの **Settings** (歯車) か Cmd+, で開くフォーム (`src/lib/components/SettingsModal.svelte`)。
