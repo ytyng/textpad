@@ -208,7 +208,7 @@ The shared Windows/Linux images and web favicon are unchanged.
 
 ## License
 
-MIT License
+MIT License. See [LICENSE](LICENSE).
 
 ## Author
 
