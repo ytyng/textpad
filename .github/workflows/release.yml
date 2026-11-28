@@ -199,8 +199,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # svelte-check (pnpm check) は既存の型エラーが残っているので、門番には入れていない。
-      # 型エラーを解消したらここに戻す。
+      - name: Check frontend (svelte-check)
+        run: pnpm check
+
       - name: Run frontend tests
         run: pnpm test
 
