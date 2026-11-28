@@ -32,6 +32,7 @@ function testFormatSQL(): void {
 }
 
 // Node.js 環境で直接実行された場合はテストを実行
-if (typeof process !== 'undefined' && process.argv && process.argv[1]?.includes('sql.ts')) {
+const nodeProcess = (globalThis as { process?: { argv?: string[] } }).process;
+if (nodeProcess?.argv?.[1]?.includes('sql.ts')) {
   testFormatSQL();
 }

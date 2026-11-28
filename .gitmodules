@@ -1,3 +1,0 @@
-[submodule "src/lib/svelteutils"]
-	path = src/lib/svelteutils
-	url = https://github.com/cyberneura/svelteutils.git

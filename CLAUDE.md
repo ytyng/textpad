@@ -43,7 +43,14 @@ npm run tauri build
 
 # ビルド・署名して /Applications に置く
 pnpm local-deploy
+
+# 型チェック (エラー 0 を保つ) / ユニットテスト
+pnpm check
+pnpm test
 ```
+
+依存が増えたコミットを取り込んだら `pnpm install` する (忘れると build が `Rollup failed to resolve import` で落ちる)。
+TTY の無いシェルでは node_modules の作り直しの確認で `ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY` になるので、`CI=true pnpm install` で実行する。
 
 `pnpm local-deploy` (`scripts/local-deploy.sh`) は `.app` をビルドし、Developer ID 証明書で署名して `/Applications` に移動する。プロジェクト内の `.app` は定期バッチで消されるため、常用するビルドはこれで置く。証明書は `SIGN_IDENTITY`、移動先は `DEST_DIR` で変えられる。
 
