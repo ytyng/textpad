@@ -19,7 +19,7 @@ export function formatSQL(sqlText: string): string {
     return format(sqlText, {
       language: 'mysql',
       keywordCase: 'upper',
-      indent: '  ',
+      tabWidth: 2,
       linesBetweenQueries: 2, // 複数のクエリがある場合の間の行数
     });
   } catch (error) {
