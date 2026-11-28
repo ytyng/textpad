@@ -493,7 +493,7 @@
 
     try {
       isLoadingTranslate = true;
-      const translatedText = await invoke('translate_text', { text });
+      const translatedText = await invoke<string>('translate_text', { text });
 
       // 翻訳結果をエディターに設定
       content = translatedText;
@@ -524,7 +524,7 @@
 
     try {
       isLoadingClean = true;
-      const cleanedText = await invoke('clean_text', { text });
+      const cleanedText = await invoke<string>('clean_text', { text });
 
       // クリーンアップ結果をエディターに設定
       content = cleanedText;

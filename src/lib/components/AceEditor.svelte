@@ -24,10 +24,12 @@
 
   const dispatch = createEventDispatcher<{
     change: { value: string };
-    askLLM: {};
+    askLLM: null;
   }>();
 
   let container: HTMLDivElement;
+  // onMount は async なので、エディタの後始末は onDestroy から呼ぶ
+  let cleanupEditor: (() => void) | null = null;
   let editor: any;
   let isDarkMode = false;
   let ace: any;
@@ -410,6 +412,7 @@
     container?.removeEventListener('contextmenu', handleSpellContextMenu, true);
     window.removeEventListener('resize', scheduleSpellCheck);
     stopSpellCheck();
+    cleanupEditor?.();
   });
 
   onMount(async () => {
@@ -506,7 +509,7 @@
     editor.setKeyboardHandler('ace/keyboard/vscode');
     
     // 検索ボックスモジュールを初期化（Tauri macOS の Cmd+F 問題の回避策）
-    ace.config.loadModule("ace/ext/searchbox", function(module) {
+    ace.config.loadModule("ace/ext/searchbox", function(module: any) {
       // 検索ボックスを初期化（ただし表示はしない）
       const searchBox = new module.SearchBox(editor);
       editor.searchBox = searchBox;
@@ -520,7 +523,7 @@
       editor.commands.addCommand({
         name: 'openSearchBox',
         bindKey: { win: 'Ctrl-F', mac: 'Cmd-F' },
-        exec: function(editor) {
+        exec: function(editor: any) {
           if (editor.searchBox) {
             editor.searchBox.show();
           } else {
@@ -535,7 +538,7 @@
       editor.commands.addCommand({
         name: 'openReplaceBox',
         bindKey: { win: 'Ctrl-H', mac: 'Cmd-H' },
-        exec: function(editor) {
+        exec: function(editor: any) {
           editor.execCommand('replace');
           return true;
         }
@@ -554,7 +557,7 @@
     editor.setValue(value, -1);
 
     // 内容が変更されたときのイベントリスナー
-    editor.on('change', (delta) => {
+    editor.on('change', (delta: any) => {
       // 本文が動くと下線の位置がずれるので、引き直す。候補メニューの対象も古くなる
       fencedRowsCache = null;
       closeSpellMenu();
@@ -591,7 +594,7 @@
     editor.commands.addCommand({
       name: 'acceptSuggestion',
       bindKey: { win: 'Tab', mac: 'Tab' },
-      exec: function(editor) {
+      exec: function(editor: any) {
         if (currentSuggestion) {
           acceptSuggestion();
           return true;
@@ -612,8 +615,7 @@
     };
     darkModeMediaQuery.addEventListener('change', handleDarkModeChange);
 
-    // クリーンアップ
-    return () => {
+    cleanupEditor = () => {
       darkModeMediaQuery.removeEventListener('change', handleDarkModeChange);
       // DOM イベントリスナーを削除
       container.removeEventListener('keydown', handleDirectKeydown, true);

@@ -4,8 +4,7 @@
   import { listen, type UnlistenFn } from '@tauri-apps/api/event';
   import { revealItemInDir } from '@tauri-apps/plugin-opener';
   import { getFileList, loadFile, loadFilePreview, getHistoriesDir, ensureHistoriesDir } from '../utils/fileUtils';
-  import { getDateTimeString } from '../svelteutils/date';
-  import { humanReadableTime } from '../svelteutils/time';
+  import { getDateTimeString, humanReadableTime } from '../utils/dateTime';
 
   export let show: boolean = false;
 
@@ -235,11 +234,11 @@
                     <div class="text-sm font-medium truncate" title={fileName}>
                       {formatFileName(fileName, fileSummaries)}
                     </div>
-                    {#if fileDates.has(fileName)}
+                    {#if fileDates.get(fileName)}
                       <div class="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5 truncate">
-                        {getDateTimeString(fileDates.get(fileName))}
+                        {getDateTimeString(fileDates.get(fileName)!)}
                         <span class="ml-2 text-neutral-400 dark:text-neutral-500">
-                          ({humanReadableTime(fileDates.get(fileName).getTime(), 'en')})
+                          ({humanReadableTime(fileDates.get(fileName)!.getTime(), 'en')})
                         </span>
                         {#if fileSummaries.has(fileName)}
                           <span class="ml-2 text-neutral-400 dark:text-neutral-500">
