@@ -12,7 +12,7 @@ It automatically saves files to the `.config/textpad` folder in your home direct
 - 📝 Markdown-enabled text editor (using Ace Editor)
 - 💾 Auto-save feature (saves automatically 2 seconds after editing)
 - 📋 Copy to clipboard
-- 📁 File history list & switching
+- 📁 Files sidebar with previews and direct editing of saved files
 - 🆕 New file creation (UUID7-based filenames)
 - 🌓 Automatic dark mode (follows system settings)
 

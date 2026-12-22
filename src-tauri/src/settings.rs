@@ -410,58 +410,6 @@ pub fn resolve_write_target(path: &Path) -> Result<PathBuf, String> {
     Ok(target)
 }
 
-/// `target` と同じディレクトリに、まだ存在しない一時ファイルの名前を作る。
-/// 固定名にすると、そこに置かれた symlink を辿って別のファイル (設定本体を含む) を
-/// 切り詰めうるので、プロセス ID と時刻と連番で一意にし、`create_new` で開く。
-fn unique_temp_path(target: &Path) -> PathBuf {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static SEQ: AtomicU64 = AtomicU64::new(0);
-    let name = target
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "config.yaml".into());
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    target.with_file_name(format!(
-        ".{name}.{}-{nanos}-{}.tmp",
-        std::process::id(),
-        SEQ.fetch_add(1, Ordering::Relaxed)
-    ))
-}
-
-/// 中身を一時ファイルに書き切ってから rename する。パーミッションは常に 600
-/// (API キーが平文で入りうるため)。一時ファイルは `create_new` (O_EXCL) で作る。
-fn write_file_atomically(target: &Path, content: &str) -> Result<(), String> {
-    let temp = unique_temp_path(target);
-    let result = (|| -> std::io::Result<()> {
-        use std::io::Write;
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut file = options.open(&temp)?;
-        // mode は umask で更に絞られるだけだが、所有者ビットが落ちる異常な umask に備える
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-        }
-        file.write_all(content.as_bytes())?;
-        file.sync_all()?;
-        std::fs::rename(&temp, target)
-    })();
-    if let Err(e) = result {
-        let _ = std::fs::remove_file(&temp);
-        return Err(format!("Failed to write {}: {}", target.display(), e));
-    }
-    Ok(())
-}
-
 /// Settings 画面が最初に上書きする前のファイルを残すバックアップのパス。
 pub fn backup_path_for(target: &Path) -> PathBuf {
     let name = target
@@ -478,7 +426,7 @@ fn write_backup_once(target: &Path, original: &str) -> Result<Option<PathBuf>, S
     if std::fs::symlink_metadata(&backup).is_ok() {
         return Ok(None);
     }
-    write_file_atomically(&backup, original)?;
+    crate::file_io::write_atomically(&backup, original, None, None)?;
     Ok(Some(backup))
 }
 
@@ -546,7 +494,7 @@ pub fn save_patch(
         Some(original) => write_backup_once(&target, original)?,
         None => None,
     };
-    write_file_atomically(&target, &text)?;
+    crate::file_io::write_atomically(&target, &text, None, None)?;
     Ok(SaveOutcome::Saved {
         path: target.display().to_string(),
         changed: true,

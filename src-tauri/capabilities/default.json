@@ -23,6 +23,10 @@
       "allow": [{ "path": "$HOME/.config/textpad" }, { "path": "$HOME/.config/textpad/**" }]
     },
     {
+      "identifier": "fs:allow-read-file",
+      "allow": [{ "path": "$HOME/.config/textpad/histories/**" }]
+    },
+    {
       "identifier": "fs:allow-write-text-file", 
       "allow": [{ "path": "$HOME/.config/textpad" }, { "path": "$HOME/.config/textpad/**" }]
     },

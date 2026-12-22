@@ -1,16 +1,11 @@
-import { readTextFile, writeTextFile, mkdir, BaseDirectory, exists } from '@tauri-apps/plugin-fs';
+import { readDir, readFile, readTextFile, writeTextFile, mkdir, BaseDirectory, exists } from '@tauri-apps/plugin-fs';
+import { invoke } from '@tauri-apps/api/core';
 import { homeDir } from '@tauri-apps/api/path';
 import { uuidv7 } from 'uuidv7';
 
 export const TEXTPAD_DIR = '.config/textpad';
 export const HISTORIES_DIR = '.config/textpad/histories';
 export const CURRENT_FILE = 'current.md';
-
-// ホームディレクトリ内の .config/textpad ディレクトリのパスを取得
-export async function getTextpadDir(): Promise<string> {
-  const home = await homeDir();
-  return `${home}/${TEXTPAD_DIR}`;
-}
 
 // ホームディレクトリ内の .config/textpad/histories ディレクトリのパスを取得
 export async function getHistoriesDir(): Promise<string> {
@@ -57,14 +52,9 @@ export async function ensureHistoriesDir(): Promise<void> {
 
 // current.md ファイルを読み込み
 export async function loadCurrentFile(): Promise<string> {
-  try {
-    await ensureTextpadDir();
-    const content = await readTextFile(`${TEXTPAD_DIR}/${CURRENT_FILE}`, { baseDir: BaseDirectory.Home });
-    return content;
-  } catch (error) {
-    console.log('Current file not found, starting with empty content');
-    return '';
-  }
+  const path = `${TEXTPAD_DIR}/${CURRENT_FILE}`;
+  const options = { baseDir: BaseDirectory.Home };
+  return await exists(path, options) ? readTextFile(path, options) : '';
 }
 
 // current.md ファイルに保存
@@ -106,39 +96,34 @@ export async function createNewFile(content: string): Promise<string> {
 
 // 特定のファイルを読み込み
 export async function loadFile(fileName: string): Promise<string> {
-  try {
-    const content = await readTextFile(`${HISTORIES_DIR}/${fileName}`, { baseDir: BaseDirectory.Home });
-    return content;
-  } catch (error) {
-    console.error('Failed to load file:', error);
-    throw error;
-  }
+  const bytes = await readFile(`${HISTORIES_DIR}/${fileName}`, { baseDir: BaseDirectory.Home });
+  // 元ファイルを直接編集するため、不正な UTF-8 の置換や BOM の自動除去を避ける。
+  return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 }
 
-// ファイルの先頭50文字をプレビュー用に読み込み
+export async function saveHistoryFile(fileName: string, content: string, expectedContent: string): Promise<void> {
+  await invoke('save_history_file', { fileName, content, expectedContent });
+}
+
+export function formatFilePreview(content: string): string {
+  return content.trimStart().slice(0, 300).split(/\r?\n/, 3).join('\n').trimEnd();
+}
+
 export async function loadFilePreview(fileName: string): Promise<string> {
-  try {
-    const content = await readTextFile(`${HISTORIES_DIR}/${fileName}`, { baseDir: BaseDirectory.Home });
-    return content.substring(0, 50).trim();
-  } catch (error) {
-    console.error('Failed to load file preview:', error);
-    return '';
-  }
+  return formatFilePreview(await loadFile(fileName));
 }
 
 // .config/textpad/histories ディレクトリ内のファイル一覧を取得
 export async function getFileList(): Promise<string[]> {
-  try {
-    const { readDir } = await import('@tauri-apps/plugin-fs');
-    const entries = await readDir(HISTORIES_DIR, { baseDir: BaseDirectory.Home });
-    
-    return entries
-      .filter(entry => entry.isFile && entry.name.endsWith('.md'))
-      .map(entry => entry.name)
-      .sort((a, b) => b.localeCompare(a)) // 逆順ソート（新しいファイルが上に）
-      .slice(0, 200); // 直近 200件 に制限
-  } catch (error) {
-    console.error('Failed to get file list:', error);
+  const options = { baseDir: BaseDirectory.Home };
+  if (!(await exists(HISTORIES_DIR, options))) {
     return [];
   }
+
+  const entries = await readDir(HISTORIES_DIR, options);
+  return entries
+    .filter(entry => entry.isFile && entry.name.endsWith('.md'))
+    .map(entry => entry.name)
+    .sort((a, b) => b.localeCompare(a)) // 逆順ソート（新しいファイルが上に）
+    .slice(0, 200); // 直近 200件 に制限
 }
