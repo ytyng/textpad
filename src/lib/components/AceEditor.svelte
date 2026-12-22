@@ -21,6 +21,7 @@
   export let readonly: boolean = false;
   export let isLoading: boolean = false; // ローディング状態を公開
   export let filePath: string | null = null; // 開いているファイルのパス (拡張子から ACE mode を決定)
+  export let documentVersion = 0;
 
   const dispatch = createEventDispatcher<{
     change: { value: string };
@@ -31,6 +32,8 @@
   // onMount は async なので、エディタの後始末は onDestroy から呼ぶ
   let cleanupEditor: (() => void) | null = null;
   let editor: any;
+  let appliedDocumentVersion = -1;
+  let replacingValue = false;
   let isDarkMode = false;
   let ace: any;
   let currentSuggestion = '';
@@ -278,10 +281,11 @@
       modeName = 'markdown';
     }
 
-    if (modeName === currentModeName) return;
+    if (filePath !== path || modeName === currentModeName) return;
 
     try {
       await MODE_LOADERS[modeName]();
+      if (filePath !== path) return;
       editor.session.setMode(`ace/mode/${modeName}`);
       currentModeName = modeName;
       // スペルチェックの対象かどうかはモードで決まる
@@ -290,6 +294,7 @@
     } catch (error) {
       console.warn(`Failed to load ACE mode '${modeName}':`, error);
       await MODE_LOADERS.text();
+      if (filePath !== path) return;
       editor.session.setMode('ace/mode/text');
       currentModeName = 'text';
       fencedRowsCache = null;
@@ -304,6 +309,7 @@
 
   // AI サジェストを取得（共通処理）
   async function getSuggestionCore(text: string, isManual: boolean = false) {
+    if (readonly) return;
     editor.removeGhostText();
     suggestStartedTime = Date.now();
     const currentSuggestStartedTime = suggestStartedTime;
@@ -553,9 +559,6 @@
     editor.renderer.setScrollMargin(4, 4, 4, 4);
     editor.renderer.setPadding(4);
 
-    // 初期値を設定
-    editor.setValue(value, -1);
-
     // 内容が変更されたときのイベントリスナー
     editor.on('change', (delta: any) => {
       // 本文が動くと下線の位置がずれるので、引き直す。候補メニューの対象も古くなる
@@ -563,7 +566,7 @@
       closeSpellMenu();
       scheduleSpellCheck();
       const newValue = editor.getValue();
-      if (newValue !== value) {
+      if (!replacingValue && newValue !== value) {
         value = newValue;
         dispatch('change', { value: newValue });
 
@@ -628,11 +631,37 @@
     };
   });
 
-  // 外部から値が変更されたときの処理
-  $: if (editor && value !== editor.getValue()) {
-    const cursorPosition = editor.getCursorPosition();
-    editor.setValue(value, -1);
-    editor.moveCursorToPosition(cursorPosition);
+  function syncValue(nextValue: string, version: number) {
+    const switchedFile = version !== appliedDocumentVersion;
+    if (!switchedFile && nextValue === editor.getValue()) return;
+
+    replacingValue = true;
+    try {
+      if (switchedFile) {
+        appliedDocumentVersion = version;
+        if (suggestionTimeout !== null) clearTimeout(suggestionTimeout);
+        suggestStartedTime = null;
+        clearSuggestion();
+        editor.session.setValue(nextValue);
+        editor.session.setScrollTop(0);
+      } else {
+        const cursorPosition = editor.getCursorPosition();
+        editor.setValue(nextValue, -1);
+        editor.moveCursorToPosition(cursorPosition);
+      }
+    } finally {
+      replacingValue = false;
+    }
+  }
+
+  $: if (editor) syncValue(value, documentVersion);
+  $: if (editor) {
+    editor.setReadOnly(readonly);
+    if (readonly) {
+      editor.completer?.detach();
+      editor.searchBox?.hide();
+      closeSpellMenu();
+    }
   }
 
   // editor 作成時および filePath 変更時に mode を適用

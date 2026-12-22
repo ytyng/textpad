@@ -121,7 +121,7 @@
             </h3>
             <p class="text-xs leading-relaxed">
               Files are automatically saved to <code class="px-1 bg-neutral-100 dark:bg-neutral-700 rounded">~/.config/textpad/</code>.
-              Access past files from the History button.
+              Use the leftmost toolbar button to open the Files sidebar. Select a saved file to edit it or choose Scratchpad to return to your draft.
             </p>
           </section>
 

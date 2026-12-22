@@ -7,7 +7,7 @@
 
   const dispatch = createEventDispatcher<{
     newFile: void;
-    openFileList: void;
+    toggleFileSidebar: void;
     copyToClipboard: void;
     saveToMemento: void;
     formatCode: void;
@@ -25,19 +25,16 @@
 
   interface Props {
     isReadingAloud?: boolean;
+    showFileSidebar: boolean;
   }
 
-  let { isReadingAloud = false }: Props = $props();
+  let { isReadingAloud = false, showFileSidebar }: Props = $props();
 
   let showReadAloudMenu = $state(false);
   let readAloudButtonRef: HTMLButtonElement;
 
   function handleNewFile() {
     dispatch('newFile');
-  }
-
-  function handleOpenFileList() {
-    dispatch('openFileList');
   }
 
   function handleCopyToClipboard() {
@@ -137,21 +134,25 @@
 <div class="flex items-center justify-between f-full h-8 bg-neutral-100 border-b border-neutral-300 flex-shrink-0 dark:bg-neutral-800 dark:border-neutral-600">
   <div class="flex items-center ps-1">
     <button
+      type="button"
+      class="toolbar-button aria-expanded:bg-neutral-200 dark:aria-expanded:bg-neutral-700"
+      on:click={() => dispatch('toggleFileSidebar')}
+      aria-label="Toggle file sidebar"
+      aria-expanded={showFileSidebar}
+      aria-controls={showFileSidebar ? 'file-sidebar' : undefined}
+      title={showFileSidebar ? 'Hide file sidebar' : 'Show file sidebar'}
+      data-annotate="button-toggle-file-sidebar"
+    >
+      <i class="bi bi-layout-sidebar text-sm" aria-hidden="true"></i>
+    </button>
+
+    <button
       class="toolbar-button"
       on:click={handleNewFile}
       title="New File (Cmd+N)"
     >
       <i class="bi bi-file-plus text-sm"></i>
       <span class="hidden sm:inline">New</span>
-    </button>
-
-    <button
-      class="toolbar-button"
-      on:click={handleOpenFileList}
-      title="History"
-    >
-      <i class="bi bi-list-ul text-sm"></i>
-      <span class="hidden sm:inline">History</span>
     </button>
 
     <button

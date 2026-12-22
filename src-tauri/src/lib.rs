@@ -5,10 +5,10 @@ use regex::Regex;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(any(target_os = "macos", target_os = "ios"))]
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 mod config;
+mod file_io;
 mod settings;
 mod speech_recognition;
 mod summary;
@@ -1095,6 +1095,96 @@ fn save_external_file(path: String, content: String) -> Result<(), String> {
     fs::write(file_path, &content).map_err(|e| format!("Cannot write file: {}", e))
 }
 
+#[tauri::command]
+async fn save_history_file(
+    file_name: String,
+    content: String,
+    expected_content: String,
+) -> Result<(), String> {
+    use std::ffi::OsStr;
+    use std::path::Path;
+
+    if !file_name.ends_with(".md")
+        || Path::new(&file_name).file_name() != Some(OsStr::new(&file_name))
+        || (cfg!(windows) && file_name.contains(':'))
+    {
+        return Err("Invalid saved file name".into());
+    }
+
+    let path = dirs::home_dir()
+        .ok_or("Could not find home directory")?
+        .join(".config/textpad/histories")
+        .join(file_name);
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let metadata = fs::symlink_metadata(&path).map_err(|err| err.to_string())?;
+        if !metadata.is_file() {
+            return Err("Saved file is not a regular file".into());
+        }
+        // rename が元ファイルの書き込み権限を迂回しないように、切り詰めずに開く。
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .map_err(|err| err.to_string())?;
+        file_io::write_atomically(
+            &path,
+            &content,
+            Some(metadata.permissions()),
+            Some(&expected_content),
+        )
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+fn finish_close(app: tauri::AppHandle, quit: bool) -> Result<(), String> {
+    if quit {
+        app.exit(0);
+        return Ok(());
+    }
+    app.get_webview_window("main")
+        .ok_or("Textpad window not found")?
+        .destroy()
+        .map_err(|err| err.to_string())
+}
+
+#[cfg(target_os = "macos")]
+fn install_save_before_quit(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem, MenuItemKind};
+
+    let menu = Menu::default(app)?;
+    if let Some(MenuItemKind::Submenu(application_menu)) = menu.items()?.first() {
+        // Tauri の標準アプリメニューは末尾が Quit。標準の Quit は先にアプリを終了する。
+        if let Some(MenuItemKind::Predefined(quit)) = application_menu.items()?.last() {
+            let save_and_quit = MenuItem::with_id(
+                app,
+                "textpad-save-and-quit",
+                quit.text()?,
+                true,
+                Some("CmdOrCtrl+Q"),
+            )?;
+            application_menu.remove(quit)?;
+            application_menu.append(&save_and_quit)?;
+            app.set_menu(menu)?;
+        }
+    }
+    app.on_menu_event(|app, event| {
+        if event.id() != "textpad-save-and-quit" {
+            return;
+        }
+        if is_frontend_ready().load(Ordering::SeqCst) {
+            if let Some(window) = app.get_webview_window("main") {
+                if window.emit("textpad-quit-requested", ()).is_ok() {
+                    return;
+                }
+            }
+        }
+        app.exit(0);
+    });
+    Ok(())
+}
+
 // フロントエンドには機密を含まない設定だけを渡す。
 // エディタ起動を 1Password の認証待ちで止めないよう、config_override_command は適用しない
 #[tauri::command]
@@ -1179,6 +1269,8 @@ pub fn run() {
             open_clipboard_palette,
             read_external_file,
             save_external_file,
+            save_history_file,
+            finish_close,
             take_pending_external_file,
             get_frontend_config,
             summary::get_history_summaries,
@@ -1188,6 +1280,9 @@ pub fn run() {
             speech_recognition::is_speech_recognition_active
         ])
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            install_save_before_quit(app.handle())?;
+
             speech_recognition::init_speech_recognizer();
             speech_recognition::set_app_handle_for_speech(app.handle().clone());
 
