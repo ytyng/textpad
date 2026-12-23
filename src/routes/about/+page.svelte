@@ -15,7 +15,7 @@
     } catch (e) { error = String(e); }
   });
 </script>
-<main class="flex min-h-screen flex-col items-center justify-center gap-3 bg-neutral-100 p-6 text-center text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100">
+<main class="flex h-screen overflow-y-auto flex-col items-center justify-center gap-3 bg-neutral-100 p-6 text-center text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100">
   <h1 class="text-2xl font-bold">Textpad</h1>
   {#if version}<div><p>Version {version}</p><p class="text-sm">{built}</p></div>{/if}
   <p>A Markdown editor with AI assistance.</p>
