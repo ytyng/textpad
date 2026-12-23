@@ -118,14 +118,19 @@
 
     const closeListener = getCurrentWindow().onCloseRequested((event) => {
       event.preventDefault();
-      closeAfterSaving(false);
+      closeAfterSaving(() => invoke('finish_close', { quit: false }));
     });
-    const quitListener = listen('textpad-quit-requested', () => closeAfterSaving(true));
+    const quitListener = listen('textpad-quit-requested', () =>
+      closeAfterSaving(() => invoke('finish_close', { quit: true }))
+    );
+    const updateListener = listen<string>('textpad-update-restart-requested', (event) =>
+      restartAfterUpdate(event.payload)
+    );
 
     // 外部ファイルオープンイベントのリスナー登録後に pending file を取得する
     // （listen は非同期なので、登録完了を待ってから FRONTEND_READY を true にする必要がある）
     (async () => {
-      await Promise.all([closeListener, quitListener]);
+      await Promise.all([closeListener, quitListener, updateListener]);
       await listen<string>('open-external-file', async (event) => {
         await initialLoad;
         await openExternalFile(event.payload);
@@ -165,7 +170,7 @@
     return () => {
       document.removeEventListener('keydown', handleKeydown);
       cancelAutoSave();
-      for (const listener of [closeListener, quitListener]) {
+      for (const listener of [closeListener, quitListener, updateListener]) {
         listener.then((unlisten) => unlisten()).catch(console.error);
       }
     };
@@ -256,14 +261,33 @@
     return change;
   }
 
-  async function closeAfterSaving(quit: boolean) {
+  async function closeAfterSaving(finish: () => Promise<unknown>, errorMessage = 'Failed to close Textpad') {
     if (closing) return;
     closing = true;
     try {
-      await switchFile(() => invoke('finish_close', { quit }), 'Failed to close Textpad');
+      await switchFile(async () => {
+        await finish();
+      }, errorMessage);
     } finally {
       closing = false;
     }
+  }
+
+  // The new version is already installed, so declining here only delays it to the next launch.
+  // An AI answer that has not reached the text yet would be lost by the restart
+  function restartAfterUpdate(version: string) {
+    if (isListening || isLoadingLLM || isLoadingTranslate || isLoadingClean) {
+      showSnackbar(
+        `Textpad ${version} is installed. Restart when voice input and AI requests have finished, or later from Check for Updates….`,
+        'Restart',
+        () => restartAfterUpdate(version)
+      );
+      return;
+    }
+    return closeAfterSaving(
+      () => invoke('finish_update_restart', { path: externalFilePath }),
+      `Textpad ${version} is installed, but could not restart`
+    );
   }
 
   function setEditorFile(file: EditorFile, value: string) {

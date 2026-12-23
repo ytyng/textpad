@@ -190,6 +190,50 @@ config_override_command: op read "op://development/textpad/config-yaml"
   認証待ちの間は保存が返らない)、window に `textpad-config-changed`
   を出す。AceEditor が受けて自動補完・ホワイトスペース表示を読み直す (再起動不要)。
 
+### Updates
+
+Check for Updates… (Textpad app menu, right below About) is the only check: there is no automatic
+one. `src-tauri/src/update.rs` does it all in Rust, so the webview has no updater permission. It reads
+`plugins.updater.endpoints` in `tauri.conf.json` (`releases/latest/download/latest.json`), asks
+"Install and Restart / Later", downloads with the progress in the menu item's own label (disabled
+while it runs; an `AtomicBool` stops clicks queued before that), and verifies against
+`plugins.updater.pubkey` with `requireSignedVersion` (a signature whose trusted comment lacks
+`version:` or names another version is refused). The check times out after 30 s and the download
+after 15 min (the plugin has no timeout of its own). Dialogs are sheets on the main window: without a
+parent, rfd shows a `CFUserNotification` alert that is not tied to the window.
+
+- It refuses to install when this copy does not run from `Textpad.app/Contents/MacOS` (under
+  `pnpm tauri dev` the plugin would replace `target/debug`).
+- It refuses before downloading while voice input runs or an AI request whose answer goes into the
+  text (Ask AI, Translate, Clean up; counted by `update::ai_edit()` guards) is in flight.
+  Autocomplete and read-aloud do not block it: a restart only drops a suggestion or stops playback.
+- After installing (the new `Textpad.app` is in place, this process keeps running), it emits
+  `textpad-update-restart-requested`. The window saves through the same path as Quit, then calls
+  `finish_update_restart`, which only works once an update was installed. If voice input or an AI
+  request started during the download, the window does not restart and shows a snackbar with a
+  Restart action; if the save fails, it shows the error and keeps running. Either way the new version
+  starts the next time Textpad is opened, and Check for Updates… now offers "Restart / Later" instead
+  of downloading it again (the running process still reports the old version). Without a ready window
+  it restarts at once (nothing unsaved).
+- The restart starts the bundle again with `open -n`, passing the external file being edited
+  (canonicalized: a command-line path may be relative to a working directory the new process does
+  not share), and exits. `AppHandle::restart()` (the fallback) would replay the launch arguments and reopen the file
+  Textpad was started with.
+
+Only release builds make the signed update file: `src-tauri/tauri.release.conf.json` (passed with
+`--config` in CI) turns on `bundle.createUpdaterArtifacts`. It stays out of `tauri.conf.json` because
+the bundler then requires `TAURI_SIGNING_PRIVATE_KEY`, and local builds would fail. The CI builds with
+`--bundles app,dmg` (`dmg` alone makes no `Textpad.app.tar.gz`) and uploads the update file as
+`Textpad_<version>_universal.app.tar.gz` with its `.sig`. The publish job downloads them from the
+draft, and `scripts/make-latest-json.sh` verifies the signature against `plugins.updater.pubkey` (key
+id, Ed25519 over the file, trusted comment, and a `version:` equal to the release) before writing
+`latest.json` for `darwin-aarch64` / `darwin-x86_64`; then it is attached and the Release published.
+A valid key that does not match the private key is only a warning in the build, so this check is what
+stops such a release. The updater key and its password are the repository secrets
+`TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (kept in 1Password: losing the key
+means installed apps can no longer be updated; replacing `pubkey` after a release breaks updates for
+everyone on an older version).
+
 ### AI 支援での注意点
 
 1. **Tauri v2 の権限設定**: capabilities/default.json の設定が critical
