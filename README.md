@@ -15,6 +15,7 @@ It automatically saves files to the `.config/textpad` folder in your home direct
 - 📁 Files sidebar with previews and direct editing of saved files
 - 🆕 New file creation (UUID7-based filenames)
 - 🌓 Automatic dark mode (follows system settings)
+- 🔄 Check for Updates… in the Textpad menu: downloads, verifies and installs a signed update from GitHub Releases, then restarts after saving your text (no automatic checks)
 
 ### 🤖 AI Features (Google Gemini / Anthropic Claude Integration)
 - **AI Suggestions**: Real-time text completion

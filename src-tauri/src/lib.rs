@@ -12,6 +12,7 @@ mod file_io;
 mod settings;
 mod speech_recognition;
 mod summary;
+mod update;
 
 // 共通の HTTP クライアント（再利用可能）
 static HTTP_CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
@@ -296,6 +297,7 @@ async fn get_text_suggestion(
 async fn ask_llm(
     question: String,
 ) -> Result<String, String> {
+    let _ai_edit = update::ai_edit();
     let config = config::load().await?;
     let provider = config.llm_provider.as_deref().unwrap_or("anthropic");
 
@@ -349,6 +351,7 @@ async fn ask_llm(
 async fn translate_text(
     text: String,
 ) -> Result<String, String> {
+    let _ai_edit = update::ai_edit();
     let config = config::load().await?;
     let provider = config.llm_provider.as_deref().unwrap_or("anthropic");
 
@@ -436,6 +439,7 @@ This project will not be made public because it has integration functionality wi
 async fn clean_text(
     text: String,
 ) -> Result<String, String> {
+    let _ai_edit = update::ai_edit();
     let config = config::load().await?;
     let provider = config.llm_provider.as_deref().unwrap_or("anthropic");
 
@@ -1150,11 +1154,13 @@ fn finish_close(app: tauri::AppHandle, quit: bool) -> Result<(), String> {
 }
 
 #[cfg(target_os = "macos")]
-fn install_save_before_quit(app: &tauri::AppHandle) -> tauri::Result<()> {
+fn install_app_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem, MenuItemKind};
 
     let menu = Menu::default(app)?;
     if let Some(MenuItemKind::Submenu(application_menu)) = menu.items()?.first() {
+        // Right below About, the first item of Tauri's default app menu
+        application_menu.insert(&update::menu_item(app)?, 1)?;
         // Tauri の標準アプリメニューは末尾が Quit。標準の Quit は先にアプリを終了する。
         if let Some(MenuItemKind::Predefined(quit)) = application_menu.items()?.last() {
             let save_and_quit = MenuItem::with_id(
@@ -1166,10 +1172,14 @@ fn install_save_before_quit(app: &tauri::AppHandle) -> tauri::Result<()> {
             )?;
             application_menu.remove(quit)?;
             application_menu.append(&save_and_quit)?;
-            app.set_menu(menu)?;
         }
     }
+    app.set_menu(menu)?;
     app.on_menu_event(|app, event| {
+        if event.id() == update::MENU_ID {
+            update::check(app);
+            return;
+        }
         if event.id() != "textpad-save-and-quit" {
             return;
         }
@@ -1251,6 +1261,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_http::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             greet,
             get_settings,
@@ -1271,6 +1282,7 @@ pub fn run() {
             save_external_file,
             save_history_file,
             finish_close,
+            update::finish_update_restart,
             take_pending_external_file,
             get_frontend_config,
             summary::get_history_summaries,
@@ -1281,7 +1293,7 @@ pub fn run() {
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
-            install_save_before_quit(app.handle())?;
+            install_app_menu(app.handle())?;
 
             speech_recognition::init_speech_recognizer();
             speech_recognition::set_app_handle_for_speech(app.handle().clone());
