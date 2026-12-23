@@ -7,6 +7,15 @@ A simple and easy-to-use Markdown text editor
 TextPad is a cross-platform Markdown editor built with Tauri + SvelteKit + TypeScript.
 It automatically saves files to the `.config/textpad` folder in your home directory, providing a simple and intuitive text editing experience.
 
+## What it can do
+
+- Keep a scratch note with automatic saving and browse earlier notes in the Files sidebar.
+- Check English spelling and accept suggested corrections inside the editor.
+- Complete a draft with AI, translate between Japanese and English, or clean pasted text.
+- Dictate text on macOS and read it aloud with browser voices or Gemini TTS.
+
+See [the feature guide](docs/features.md) for usage details.
+
 ## Features
 
 - 📝 Markdown-enabled text editor (using Ace Editor)
@@ -28,6 +37,7 @@ It automatically saves files to the `.config/textpad` folder in your home direct
 - **Auto Language Detection**: Supports mixed Japanese/English text
 
 ### ⌨️ Keyboard Shortcuts
+- `Cmd+Q`: Confirm quitting, then save and quit; press it again or choose Quit to confirm
 - `Cmd+N`: Create new file
 - `Shift+Cmd+C`: Copy to clipboard
 - `Cmd+Enter`: Ask AI
@@ -54,7 +64,7 @@ It automatically saves files to the `.config/textpad` folder in your home direct
 
 1. Clone the repository
 ```bash
-git clone <repository-url>
+git clone https://github.com/ytyng/textpad.git
 cd textpad
 ```
 
@@ -79,6 +89,17 @@ pnpm run tauri build
 Build artifacts are generated at:
 - macOS: `src-tauri/target/release/bundle/macos/Textpad.app`
 - DMG: `src-tauri/target/release/bundle/dmg/Textpad_<version>_aarch64.dmg`
+
+## Install locally on macOS
+
+Choose **Build and install locally** in j-menu, or run `pnpm local-deploy`.
+This requires the Cyberneura Developer ID certificate and the `cyberneura-notary`
+Keychain profile. The script checks credentials before building, notarizes and
+staples the app, verifies it with Gatekeeper, then installs it in `/Applications`.
+It stages the app on the destination volume and restores the previous version
+if replacement fails. It does not stop a running Textpad. Restart it from the menu
+after installation. `DEST_DIR` and `NOTARY_PROFILE` can select another destination
+or existing Keychain profile.
 
 ## File Storage Location
 
@@ -210,6 +231,26 @@ The shared Windows/Linux images and web favicon are unchanged.
 ## License
 
 MIT License. See [LICENSE](LICENSE).
+
+## Third-party licenses
+
+Choose **Textpad → Third-Party Licenses** to read bundled license texts offline.
+**About Textpad** shows the version and build time in your local time zone.
+
+After adding or updating dependencies, regenerate and commit the notices:
+
+```sh
+# Use the version pinned in scripts/generate-third-party-notices.sh.
+cargo install cargo-about --version 0.9.3 --locked --features cli
+pnpm notices
+pnpm notices --check
+```
+
+The generator builds the frontend to identify shipped modules, includes CSS/font
+licenses and macOS runtime crates, and preserves additional crate NOTICE files.
+CI checks the generated file against the committed copy.
+
+See [the standards checklist](docs/desktop-standards.md) for manual verification.
 
 ## Author
 

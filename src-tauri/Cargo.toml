@@ -1,8 +1,10 @@
 [package]
 name = "textpad"
-version = "0.10.0"
+version = "0.11.0"
 description = "A Tauri App"
-authors = ["you"]
+authors = ["ytyng"]
+license = "MIT"
+publish = false
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
@@ -38,8 +40,12 @@ regex = "1.10"
 base64 = "0.22"
 hound = "3.5"
 rodio = "0.19"
+libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSEvent", "NSResponder", "NSWindow", "NSAlert"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString"] }
+block2 = "0.6.1"
 objc = "0.2"
 cocoa = "0.25"
 core-foundation = "0.9"

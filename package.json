@@ -1,6 +1,6 @@
 {
   "name": "textpad",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "",
   "type": "module",
   "scripts": {
@@ -8,11 +8,12 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "test": "node --experimental-strip-types --test tests/settings-form.test.mts tests/spellcheck.test.mts",
+    "test": "node --experimental-strip-types --test tests/settings-form.test.mts tests/spellcheck.test.mts tests/built.test.mts && python3 -m unittest discover -s tests -p test_local_deploy.py && bash scripts/test-notices.sh",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "format-test:sql": "tsx src/lib/code-formatter/tests/sql.ts",
     "tauri": "tauri",
-    "local-deploy": "./scripts/local-deploy.sh"
+    "local-deploy": "./scripts/local-deploy.sh",
+    "notices": "bash scripts/generate-third-party-notices.sh"
   },
   "license": "MIT",
   "dependencies": {

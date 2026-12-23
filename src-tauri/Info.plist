@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>このアプリは音声入力機能でマイクを使用します</string>
+	<string>Textpad uses your microphone for voice input.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>このアプリは音声をテキストに変換するために音声認識機能を使用します</string>
+	<string>Textpad uses speech recognition to convert speech to text.</string>
 	<key>CFBundleIconName</key>
 	<string>Textpad</string>
 	<key>CFBundleIconFile</key>
