@@ -1,27 +1,32 @@
+use regex::Regex;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::io::Cursor;
-use regex::Regex;
-use std::collections::HashMap;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 
+mod app_info;
 mod config;
 mod file_io;
+#[cfg(target_os = "macos")]
+mod quit;
 mod settings;
 mod speech_recognition;
 mod summary;
 mod update;
 
-// 共通の HTTP クライアント（再利用可能）
+// Reusable HTTP client.
 static HTTP_CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
 
-// Gemini TTS オーディオキャッシュ
-static AUDIO_CACHE: std::sync::OnceLock<Mutex<HashMap<String, Vec<u8>>>> = std::sync::OnceLock::new();
+// Gemini TTS audio cache.
+static AUDIO_CACHE: std::sync::OnceLock<Mutex<HashMap<String, Vec<u8>>>> =
+    std::sync::OnceLock::new();
 
-// 外部ファイルオープンの pending state（frontend 初期化前に受け取ったファイルパスを保持）
-static PENDING_EXTERNAL_FILE: std::sync::OnceLock<Mutex<Option<String>>> = std::sync::OnceLock::new();
+// Hold external file paths until the frontend is ready.
+static PENDING_EXTERNAL_FILE: std::sync::OnceLock<Mutex<Option<String>>> =
+    std::sync::OnceLock::new();
 static FRONTEND_READY: std::sync::OnceLock<AtomicBool> = std::sync::OnceLock::new();
 
 fn get_pending_file() -> &'static Mutex<Option<String>> {
@@ -42,9 +47,7 @@ fn get_http_client() -> &'static reqwest::Client {
 }
 
 fn get_audio_cache() -> &'static Mutex<HashMap<String, Vec<u8>>> {
-    AUDIO_CACHE.get_or_init(|| {
-        Mutex::new(HashMap::new())
-    })
+    AUDIO_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -101,7 +104,7 @@ struct GeminiCandidate {
     content: GeminiContent,
 }
 
-// Anthropic API 用の構造体
+// Anthropic API request types.
 #[derive(Serialize, Deserialize)]
 struct AnthropicRequest {
     model: String,
@@ -130,7 +133,7 @@ struct AnthropicContentBlock {
     text: Option<String>,
 }
 
-// ストリーミング用のイベント構造体
+// Streaming event types.
 #[derive(Serialize, Deserialize)]
 struct AnthropicStreamEvent {
     #[serde(rename = "type")]
@@ -145,16 +148,17 @@ struct AnthropicDelta {
     text: Option<String>,
 }
 
-// 共通の Gemini API 呼び出し処理
-async fn call_gemini_api(
-    request_body: &GeminiRequest,
-) -> Result<GeminiResponse, String> {
+// Shared Gemini API request.
+async fn call_gemini_api(request_body: &GeminiRequest) -> Result<GeminiResponse, String> {
     let config = config::load().await?;
-    let api_key = config.google_gemini_api_key.clone()
+    let api_key = config
+        .google_gemini_api_key
+        .clone()
         .ok_or("google_gemini_api_key not found in config file")?;
 
     let client = get_http_client();
-    let api_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
+    let api_url =
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
 
     let response = client
         .post(api_url)
@@ -170,20 +174,20 @@ async fn call_gemini_api(
 
     if !response.status().is_success() {
         let status = response.status();
-        let error_text = response.text().await.unwrap_or_else(|_| "Unknown error".to_string());
+        let error_text = response
+            .text()
+            .await
+            .unwrap_or_else(|_| "Unknown error".to_string());
         let error_msg = format!("Gemini API error {}: {}", status, error_text);
         eprintln!("{}", error_msg);
         return Err(error_msg);
     }
 
-    let gemini_response: GeminiResponse = response
-        .json()
-        .await
-        .map_err(|e| {
-            let error_msg = format!("Failed to parse response: {}", e);
-            eprintln!("{}", error_msg);
-            error_msg
-        })?;
+    let gemini_response: GeminiResponse = response.json().await.map_err(|e| {
+        let error_msg = format!("Failed to parse response: {}", e);
+        eprintln!("{}", error_msg);
+        error_msg
+    })?;
 
     Ok(gemini_response)
 }
@@ -202,9 +206,13 @@ async fn create_memento_note(
     group_id: Option<u32>,
 ) -> Result<MementoCreateResponse, String> {
     let config = config::load().await?;
-    let api_token = config.d_ytyng_api_token.clone().filter(|t| !t.trim().is_empty()).ok_or(
-        "API トークンが設定されていません。~/.config/textpad/config.yaml に d_ytyng_api_token を設定してください。",
-    )?;
+    let api_token = config
+        .d_ytyng_api_token
+        .clone()
+        .filter(|t| !t.trim().is_empty())
+        .ok_or(
+            "API token is not configured. Set d_ytyng_api_token in ~/.config/textpad/config.yaml.",
+        )?;
 
     let client = get_http_client();
     let api_url = "https://d.ytyng.com/api/notepad/notepad/";
@@ -228,7 +236,10 @@ async fn create_memento_note(
 
     if !response.status().is_success() {
         let status = response.status();
-        let error_text = response.text().await.unwrap_or_else(|_| "Unknown error".to_string());
+        let error_text = response
+            .text()
+            .await
+            .unwrap_or_else(|_| "Unknown error".to_string());
         return Err(format!("API error {}: {}", status, error_text));
     }
 
@@ -241,9 +252,7 @@ async fn create_memento_note(
 }
 
 #[tauri::command]
-async fn get_text_suggestion(
-    text: String,
-) -> Result<String, String> {
+async fn get_text_suggestion(text: String) -> Result<String, String> {
     let config = config::load().await?;
     let provider = config.llm_provider.as_deref().unwrap_or("anthropic");
 
@@ -294,9 +303,7 @@ async fn get_text_suggestion(
 }
 
 #[tauri::command]
-async fn ask_llm(
-    question: String,
-) -> Result<String, String> {
+async fn ask_llm(question: String) -> Result<String, String> {
     let _ai_edit = update::ai_edit();
     let config = config::load().await?;
     let provider = config.llm_provider.as_deref().unwrap_or("anthropic");
@@ -348,18 +355,16 @@ async fn ask_llm(
 }
 
 #[tauri::command]
-async fn translate_text(
-    text: String,
-) -> Result<String, String> {
+async fn translate_text(text: String) -> Result<String, String> {
     let _ai_edit = update::ai_edit();
     let config = config::load().await?;
     let provider = config.llm_provider.as_deref().unwrap_or("anthropic");
 
-    // 日本語の文字が含まれているかチェック (簡易判定)
+    // Detect Japanese characters.
     let contains_japanese = text.chars().any(|c| {
-        ('\u{3040}'..='\u{309F}').contains(&c) // ひらがな
-            || ('\u{30A0}'..='\u{30FF}').contains(&c) // カタカナ
-            || ('\u{4E00}'..='\u{9FFF}').contains(&c) // 漢字
+        ('\u{3040}'..='\u{309F}').contains(&c) // hiragana
+            || ('\u{30A0}'..='\u{30FF}').contains(&c) // katakana
+            || ('\u{4E00}'..='\u{9FFF}').contains(&c) // kanji
     });
 
     let direction = if contains_japanese {
@@ -369,7 +374,9 @@ async fn translate_text(
     };
 
     match provider {
-        "anthropic" => translate_text_anthropic(text.trim().to_string(), direction.to_string()).await,
+        "anthropic" => {
+            translate_text_anthropic(text.trim().to_string(), direction.to_string()).await
+        }
         "gemini" => {
             let system_instruction = r#"- 入力された文章を、「改行2つ」(つまり「空行」)で区切って、文節としてください。
 - 各文節を英語もしくは日本語に翻訳し、翻訳した文章をその文節と次の文節の間に入れてください。
@@ -436,9 +443,7 @@ This project will not be made public because it has integration functionality wi
 }
 
 #[tauri::command]
-async fn clean_text(
-    text: String,
-) -> Result<String, String> {
+async fn clean_text(text: String) -> Result<String, String> {
     let _ai_edit = update::ai_edit();
     let config = config::load().await?;
     let provider = config.llm_provider.as_deref().unwrap_or("anthropic");
@@ -481,26 +486,26 @@ async fn clean_text(
     }
 }
 
-// 言語判定関数
+// Detect the text language.
 fn detect_language(text: &str) -> String {
     let text = text.trim();
     if text.is_empty() {
         return "unknown".to_string();
     }
 
-    // 日本語文字（ひらがな、カタカナ、漢字）の正規表現
+    // Match Japanese scripts.
     let japanese_regex = Regex::new(r"[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]").unwrap();
 
-    // 日本語文字が含まれていれば日本語
+    // Use Japanese when any Japanese character is present.
     if japanese_regex.is_match(text) {
         "ja".to_string()
     } else {
-        // それ以外は英語として扱う
+        // Otherwise use English.
         "en".to_string()
     }
 }
 
-// 文節に分割する関数
+// Split into paragraphs.
 fn split_into_sections(text: &str) -> Vec<String> {
     text.split("\n\n")
         .map(|s| s.trim().to_string())
@@ -508,7 +513,7 @@ fn split_into_sections(text: &str) -> Vec<String> {
         .collect()
 }
 
-// 連続する同じ言語の文節をまとめる関数
+// Group consecutive paragraphs with the same language.
 fn group_sections_by_language(sections: Vec<String>) -> Vec<(String, String)> {
     let mut grouped = Vec::new();
     let mut current_lang = String::new();
@@ -518,13 +523,13 @@ fn group_sections_by_language(sections: Vec<String>) -> Vec<(String, String)> {
         let lang = detect_language(&section);
 
         if lang == current_lang && !current_lang.is_empty() {
-            // 同じ言語なら追加
+            // Append paragraphs of the same language.
             if !current_text.is_empty() {
                 current_text.push_str("\n\n");
             }
             current_text.push_str(&section);
         } else {
-            // 言語が変わったら前のグループを保存
+            // Save the preceding group on language changes.
             if !current_text.is_empty() {
                 grouped.push((current_lang.clone(), current_text.clone()));
             }
@@ -533,7 +538,7 @@ fn group_sections_by_language(sections: Vec<String>) -> Vec<(String, String)> {
         }
     }
 
-    // 最後のグループを追加
+    // Append the final group.
     if !current_text.is_empty() {
         grouped.push((current_lang, current_text));
     }
@@ -547,7 +552,7 @@ fn clear_audio_cache() -> Result<(), String> {
     match cache.lock() {
         Ok(mut cache_map) => {
             cache_map.clear();
-            // デバッグビルド時のみログ出力
+            // Log only in debug builds.
             #[cfg(debug_assertions)]
             println!("Audio cache cleared");
             Ok(())
@@ -561,13 +566,11 @@ fn clear_audio_cache() -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn read_text_aloud(
-    text: String,
-) -> Result<Vec<(String, String)>, String> {
-    // テキストを文節に分割
+async fn read_text_aloud(text: String) -> Result<Vec<(String, String)>, String> {
+    // Split the text into paragraphs.
     let sections = split_into_sections(&text);
 
-    // 言語ごとにグループ化
+    // Group by language.
     let grouped_sections = group_sections_by_language(sections);
 
     Ok(grouped_sections)
@@ -575,18 +578,24 @@ async fn read_text_aloud(
 
 #[tauri::command]
 async fn open_clipboard_palette(content: String) -> Result<(), String> {
-    use std::process::Command;
     use std::io::Write;
+    use std::process::Command;
 
     let home_dir = dirs::home_dir().ok_or("Could not find home directory")?;
-    let clipboard_palette_path = home_dir.join("home-files").join("bin").join("clipboard-palette");
+    let clipboard_palette_path = home_dir
+        .join("home-files")
+        .join("bin")
+        .join("clipboard-palette");
 
-    // clipboard-palette のパスが存在するかチェック
+    // Check the clipboard-palette executable.
     if !clipboard_palette_path.exists() {
-        return Err(format!("clipboard-palette not found at {:?}", clipboard_palette_path));
+        return Err(format!(
+            "clipboard-palette not found at {:?}",
+            clipboard_palette_path
+        ));
     }
 
-    // プロセスを起動して標準入力にコンテンツを送信
+    // Start the process with piped input.
     let mut child = Command::new(&clipboard_palette_path)
         .arg("--split-empty-line")
         .stdin(std::process::Stdio::piped())
@@ -595,13 +604,14 @@ async fn open_clipboard_palette(content: String) -> Result<(), String> {
         .spawn()
         .map_err(|e| format!("Failed to start clipboard-palette: {}", e))?;
 
-    // 標準入力にコンテンツを書き込み
+    // Write content to standard input.
     if let Some(stdin) = child.stdin.as_mut() {
-        stdin.write_all(content.as_bytes())
+        stdin
+            .write_all(content.as_bytes())
             .map_err(|e| format!("Failed to write to clipboard-palette stdin: {}", e))?;
     }
 
-    // プロセスの完了を待機（別スレッドで実行）
+    // Wait on another thread.
     std::thread::spawn(move || {
         if let Err(e) = child.wait() {
             eprintln!("clipboard-palette process error: {}", e);
@@ -612,19 +622,16 @@ async fn open_clipboard_palette(content: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn generate_speech_gemini(
-    text: String,
-    voice: Option<String>,
-) -> Result<(), String> {
+async fn generate_speech_gemini(text: String, voice: Option<String>) -> Result<(), String> {
     let text_trimmed = text.trim();
 
-    // 言語を検出してプロンプトと音声を決定
+    // Choose the prompt and voice by language.
     let detected_lang = detect_language(text_trimmed);
     let voice_name = voice.unwrap_or_else(|| {
         if detected_lang == "ja" {
-            "Kore".to_string()      // 日本語デフォルト
+            "Kore".to_string() // Default Japanese voice.
         } else {
-            "Zephyr".to_string()    // 英語デフォルト
+            "Zephyr".to_string() // Default English voice.
         }
     });
     let speech_prompt = if detected_lang == "ja" {
@@ -633,10 +640,10 @@ async fn generate_speech_gemini(
         format!("Please read the following English text slowly and clearly at an easy-to-understand pace. Pronounce each word carefully.\n\n{}", text_trimmed)
     };
 
-    // キャッシュキーを生成（プロンプト + 音声名）
+    // Cache by prompt and voice.
     let cache_key = format!("{}:{}", speech_prompt, voice_name);
 
-    // キャッシュから既存のオーディオデータを確認
+    // Look for cached audio.
     let cache = get_audio_cache();
     let cached_audio = {
         match cache.lock() {
@@ -654,15 +661,17 @@ async fn generate_speech_gemini(
     } else {
         println!("Generating new audio for: {}", text_trimmed);
 
-        // 設定ファイルから API キーを取得
+        // Read the configured API key.
         let config = config::load().await?;
-        let api_key = config.google_gemini_api_key.clone()
+        let api_key = config
+            .google_gemini_api_key
+            .clone()
             .ok_or("google_gemini_api_key not found in config file")?;
 
         let client = get_http_client();
         let api_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent";
 
-        // Gemini TTS リクエストボディ
+        // Build the Gemini TTS request.
         let request_body = serde_json::json!({
             "contents": [{
                 "role": "user",
@@ -696,23 +705,23 @@ async fn generate_speech_gemini(
 
         if !response.status().is_success() {
             let status = response.status();
-            let error_text = response.text().await.unwrap_or_else(|_| "Unknown error".to_string());
+            let error_text = response
+                .text()
+                .await
+                .unwrap_or_else(|_| "Unknown error".to_string());
             let error_msg = format!("Gemini API error {}: {}", status, error_text);
             eprintln!("{}", error_msg);
             return Err(error_msg);
         }
 
-        // レスポンスを JSON として解析
-        let response_json: serde_json::Value = response
-            .json()
-            .await
-            .map_err(|e| {
-                let error_msg = format!("Failed to parse response: {}", e);
-                eprintln!("{}", error_msg);
-                error_msg
-            })?;
+        // Parse the JSON response.
+        let response_json: serde_json::Value = response.json().await.map_err(|e| {
+            let error_msg = format!("Failed to parse response: {}", e);
+            eprintln!("{}", error_msg);
+            error_msg
+        })?;
 
-        // 音声データを取得（base64エンコードされている）
+        // Get base64-encoded audio.
         let audio_data = response_json
             .get("candidates")
             .and_then(|c| c.get(0))
@@ -724,47 +733,50 @@ async fn generate_speech_gemini(
             .and_then(|d| d.as_str())
             .ok_or("No audio data found in response")?;
 
-        // Base64デコードして生のPCMデータを取得
+        // Decode the raw PCM bytes.
         use base64::Engine;
-        let pcm_bytes = base64::engine::general_purpose::STANDARD.decode(audio_data)
+        let pcm_bytes = base64::engine::general_purpose::STANDARD
+            .decode(audio_data)
             .map_err(|e| format!("Failed to decode base64 audio data: {}", e))?;
 
-        // PCMバイト列をi16サンプルに変換（リトルエンディアン）
+        // Convert little-endian PCM to i16 samples.
         let mut pcm_samples = Vec::new();
         for chunk in pcm_bytes.chunks_exact(2) {
             let sample = i16::from_le_bytes([chunk[0], chunk[1]]);
             pcm_samples.push(sample);
         }
 
-        // WAV スペックを設定（Gemini API は 24kHz、16-bit、モノラル）
+        // Gemini returns 24 kHz, 16-bit mono audio.
         let spec = hound::WavSpec {
-            channels: 1,          // モノラル
-            sample_rate: 24000,   // 24kHz
-            bits_per_sample: 16,  // 16-bit
+            channels: 1,         // mono
+            sample_rate: 24000,  // 24kHz
+            bits_per_sample: 16, // 16-bit
             sample_format: hound::SampleFormat::Int,
         };
 
-        // メモリ上でWAVファイルを作成
+        // Create an in-memory WAV.
         let mut wav_buffer = Cursor::new(Vec::new());
         {
             let mut writer = hound::WavWriter::new(&mut wav_buffer, spec)
                 .map_err(|e| format!("Failed to create WAV writer: {}", e))?;
 
-            // PCMサンプルを書き込み
+            // Write PCM samples.
             for sample in pcm_samples {
-                writer.write_sample(sample)
+                writer
+                    .write_sample(sample)
                     .map_err(|e| format!("Failed to write sample: {}", e))?;
             }
 
-            // WAVファイルを完成させる
-            writer.finalize()
+            // Finalize the WAV.
+            writer
+                .finalize()
                 .map_err(|e| format!("Failed to finalize WAV file: {}", e))?;
         }
 
-        // WAVデータを取得してキャッシュに保存
+        // Retrieve the WAV bytes.
         let wav_data = wav_buffer.into_inner();
 
-        // キャッシュに保存
+        // Cache the audio.
         match cache.lock() {
             Ok(mut cache_map) => {
                 cache_map.insert(cache_key, wav_data.clone());
@@ -778,12 +790,12 @@ async fn generate_speech_gemini(
         wav_data
     };
 
-    // 別スレッドで音声を再生（非ブロッキング）
+    // Play audio on another thread.
     std::thread::spawn(move || {
-        // rodio で音声を再生
+        // Play with rodio.
         use rodio::{Decoder, OutputStream, Sink};
 
-        // 出力ストリームを作成
+        // Create the output stream.
         let (_stream, stream_handle) = match OutputStream::try_default() {
             Ok(v) => v,
             Err(e) => {
@@ -792,7 +804,7 @@ async fn generate_speech_gemini(
             }
         };
 
-        // シンクを作成
+        // Create the sink.
         let sink = match Sink::try_new(&stream_handle) {
             Ok(v) => v,
             Err(e) => {
@@ -801,7 +813,7 @@ async fn generate_speech_gemini(
             }
         };
 
-        // WAVデータをデコードして再生
+        // Decode and play the WAV.
         let cursor = Cursor::new(wav_data);
         let source = match Decoder::new(cursor) {
             Ok(v) => v,
@@ -813,15 +825,15 @@ async fn generate_speech_gemini(
 
         sink.append(source);
 
-        // 再生が完了するまで待つ
+        // Wait for playback.
         sink.sleep_until_end();
     });
 
-    // すぐに戻る（非ブロッキング）
+    // Return without blocking.
     Ok(())
 }
 
-// Anthropic API を使ったストリーミング処理
+// Stream from the Anthropic API.
 async fn query_anthropic_stream(
     query: String,
     max_tokens: u32,
@@ -830,7 +842,8 @@ async fn query_anthropic_stream(
 ) -> Result<String, String> {
     let config = config::load().await?;
     let api_key = config
-        .anthropic_api_key.clone()
+        .anthropic_api_key
+        .clone()
         .ok_or("anthropic_api_key not found in config.yaml")?;
 
     let request_body = AnthropicRequest {
@@ -868,7 +881,7 @@ async fn query_anthropic_stream(
         ));
     }
 
-    // ストリーミングレスポンスを処理
+    // Process the streaming response.
     use futures_util::StreamExt;
     let mut stream = response.bytes_stream();
     let mut result = String::new();
@@ -879,16 +892,16 @@ async fn query_anthropic_stream(
         let chunk_str = String::from_utf8_lossy(&chunk);
         buffer.push_str(&chunk_str);
 
-        // SSE 形式のパース: "event: xxx\ndata: {json}\n\n"
+        // Parse SSE event and data lines.
         loop {
             if let Some(event_end) = buffer.find("\n\n") {
                 let event_block = buffer[..event_end].to_string();
                 buffer = buffer[event_end + 2..].to_string();
 
-                // "data: " で始まる行を探す
+                // Find data lines.
                 for line in event_block.lines() {
                     if let Some(data) = line.strip_prefix("data: ") {
-                        // JSON パース
+                        // Parse JSON.
                         if let Ok(event) = serde_json::from_str::<AnthropicStreamEvent>(data) {
                             if event.event_type == "content_block_delta" {
                                 if let Some(delta) = event.delta {
@@ -915,11 +928,12 @@ async fn query_anthropic_stream(
     }
 }
 
-// Anthropic API を使った翻訳 (非ストリーミング)
+// Translate with the Anthropic API.
 async fn translate_text_anthropic(text: String, direction: String) -> Result<String, String> {
     let config = config::load().await?;
     let api_key = config
-        .anthropic_api_key.clone()
+        .anthropic_api_key
+        .clone()
         .ok_or("anthropic_api_key not found in config.yaml")?;
 
     let system_message = if direction == "ja_to_en" {
@@ -968,7 +982,7 @@ async fn translate_text_anthropic(text: String, direction: String) -> Result<Str
         .await
         .map_err(|e| format!("Failed to parse Anthropic API response: {}", e))?;
 
-    // content から text を抽出
+    // Extract text from content.
     let translated_text = api_response
         .content
         .iter()
@@ -983,11 +997,12 @@ async fn translate_text_anthropic(text: String, direction: String) -> Result<Str
     }
 }
 
-// Anthropic API を使ったテキストクリーンアップ (非ストリーミング)
+// Clean up text with the Anthropic API.
 async fn clean_text_anthropic(text: String) -> Result<String, String> {
     let config = config::load().await?;
     let api_key = config
-        .anthropic_api_key.clone()
+        .anthropic_api_key
+        .clone()
         .ok_or("anthropic_api_key not found in config.yaml")?;
 
     let system_message = "以下の処理を行ってください:
@@ -1038,7 +1053,7 @@ async fn clean_text_anthropic(text: String) -> Result<String, String> {
         .await
         .map_err(|e| format!("Failed to parse Anthropic API response: {}", e))?;
 
-    // content から text を抽出
+    // Extract text from content.
     let cleaned_text = api_response
         .content
         .iter()
@@ -1053,7 +1068,6 @@ async fn clean_text_anthropic(text: String) -> Result<String, String> {
     }
 }
 
-
 const MAX_EXTERNAL_FILE_SIZE: u64 = 10 * 1024 * 1024; // 10MB
 
 #[tauri::command]
@@ -1067,12 +1081,17 @@ fn read_external_file(path: String) -> Result<String, String> {
         return Err(format!("Not a file: {}", path));
     }
 
-    let metadata = fs::metadata(file_path).map_err(|e| format!("Cannot read file metadata: {}", e))?;
+    let metadata =
+        fs::metadata(file_path).map_err(|e| format!("Cannot read file metadata: {}", e))?;
     if metadata.len() > MAX_EXTERNAL_FILE_SIZE {
-        return Err(format!("File too large: {} bytes (max {} bytes)", metadata.len(), MAX_EXTERNAL_FILE_SIZE));
+        return Err(format!(
+            "File too large: {} bytes (max {} bytes)",
+            metadata.len(),
+            MAX_EXTERNAL_FILE_SIZE
+        ));
     }
 
-    // バイナリファイル検出: 先頭 8KB に null バイトがあればバイナリ
+    // Treat a NUL byte in the first 8 KB as binary.
     let raw = fs::read(file_path).map_err(|e| format!("Cannot read file: {}", e))?;
     let check_len = raw.len().min(8192);
     if raw[..check_len].contains(&0u8) {
@@ -1093,7 +1112,11 @@ fn save_external_file(path: String, content: String) -> Result<(), String> {
         return Err(format!("Not a file: {}", path));
     }
     if content.len() as u64 > MAX_EXTERNAL_FILE_SIZE {
-        return Err(format!("Content too large: {} bytes (max {} bytes)", content.len(), MAX_EXTERNAL_FILE_SIZE));
+        return Err(format!(
+            "Content too large: {} bytes (max {} bytes)",
+            content.len(),
+            MAX_EXTERNAL_FILE_SIZE
+        ));
     }
 
     fs::write(file_path, &content).map_err(|e| format!("Cannot write file: {}", e))
@@ -1125,7 +1148,7 @@ async fn save_history_file(
         if !metadata.is_file() {
             return Err("Saved file is not a regular file".into());
         }
-        // rename が元ファイルの書き込み権限を迂回しないように、切り詰めずに開く。
+        // Open without truncating to preserve write-permission checks before rename.
         fs::OpenOptions::new()
             .write(true)
             .open(&path)
@@ -1147,6 +1170,11 @@ fn finish_close(app: tauri::AppHandle, quit: bool) -> Result<(), String> {
         app.exit(0);
         return Ok(());
     }
+    for label in ["about", "licenses"] {
+        if let Some(window) = app.get_webview_window(label) {
+            window.destroy().map_err(|err| err.to_string())?;
+        }
+    }
     app.get_webview_window("main")
         .ok_or("Textpad window not found")?
         .destroy()
@@ -1159,16 +1187,32 @@ fn install_app_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
 
     let menu = Menu::default(app)?;
     if let Some(MenuItemKind::Submenu(application_menu)) = menu.items()?.first() {
-        // Right below About, the first item of Tauri's default app menu
-        application_menu.insert(&update::menu_item(app)?, 1)?;
-        // Tauri の標準アプリメニューは末尾が Quit。標準の Quit は先にアプリを終了する。
+        if let Some(about) = application_menu.items()?.first() {
+            application_menu.remove(about)?;
+        }
+        application_menu.insert(
+            &MenuItem::with_id(app, "textpad-about", "About Textpad", true, None::<&str>)?,
+            0,
+        )?;
+        application_menu.insert(
+            &MenuItem::with_id(
+                app,
+                "textpad-licenses",
+                "Third-Party Licenses",
+                true,
+                None::<&str>,
+            )?,
+            1,
+        )?;
+        application_menu.insert(&update::menu_item(app)?, 2)?;
+        // Replace the default Quit item, which bypasses saving.
         if let Some(MenuItemKind::Predefined(quit)) = application_menu.items()?.last() {
             let save_and_quit = MenuItem::with_id(
                 app,
                 "textpad-save-and-quit",
                 quit.text()?,
                 true,
-                Some("CmdOrCtrl+Q"),
+                None::<&str>,
             )?;
             application_menu.remove(quit)?;
             application_menu.append(&save_and_quit)?;
@@ -1176,6 +1220,15 @@ fn install_app_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
     }
     app.set_menu(menu)?;
     app.on_menu_event(|app, event| {
+        if event.id() == "textpad-about" || event.id() == "textpad-licenses" {
+            let label = if event.id() == "textpad-about" {
+                "about"
+            } else {
+                "licenses"
+            };
+            app_info::open(app, label);
+            return;
+        }
         if event.id() == update::MENU_ID {
             update::check(app);
             return;
@@ -1183,35 +1236,41 @@ fn install_app_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
         if event.id() != "textpad-save-and-quit" {
             return;
         }
-        if is_frontend_ready().load(Ordering::SeqCst) {
-            if let Some(window) = app.get_webview_window("main") {
-                if window.emit("textpad-quit-requested", ()).is_ok() {
-                    return;
-                }
-            }
-        }
-        app.exit(0);
+        request_quit(app);
     });
     Ok(())
 }
 
-// フロントエンドには機密を含まない設定だけを渡す。
-// エディタ起動を 1Password の認証待ちで止めないよう、config_override_command は適用しない
+/// Keep menu Quit and confirmed Command+Q on the frontend's existing save path.
+#[cfg(target_os = "macos")]
+fn request_quit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if is_frontend_ready().load(Ordering::SeqCst) {
+        if let Some(window) = app.get_webview_window("main") {
+            if window.emit("textpad-quit-requested", ()).is_ok() {
+                return;
+            }
+        }
+    }
+    app.exit(0);
+}
+
+// Return only non-sensitive frontend settings.
+// Skip the override command so startup never waits for 1Password.
 #[tauri::command]
 fn get_frontend_config() -> Result<config::FrontendConfig, String> {
     let config = config::load_local()?;
     Ok(config::FrontendConfig::from(&config))
 }
 
-/// Settings 画面の表示内容 (CYBERNEURA-DEV-1301、settings.rs)。秘密は含まない。
-/// `load_override` が true の時だけ config_override_command を実行して待つ
-/// (既定ではキャッシュ済みの結果しか見ないので、コマンドが止まっていてもすぐ開ける)。
+/// Settings view without secrets (CYBERNEURA-DEV-1301).
+/// Only load_override explicitly runs the override command.
+/// Otherwise use cached results without blocking.
 #[tauri::command]
 async fn get_settings(load_override: Option<bool>) -> Result<config::SettingsView, String> {
     config::settings_view(load_override.unwrap_or(false)).await
 }
 
-/// Settings 画面の変更をローカルの config.yaml へ保存する。override 由来のキーは拒否する。
+/// Save settings locally; reject keys supplied by the override command.
 #[tauri::command]
 async fn save_settings(
     patch: settings::SettingsPatch,
@@ -1220,13 +1279,13 @@ async fn save_settings(
     config::save_settings(&patch, allow_drop_comments).await
 }
 
-/// config_override_command を試しに実行し、上書きする値の件数だけを返す (値は返さない)。
+/// Test the override command and return its key count without values.
 #[tauri::command]
 async fn test_config_override_command(command: String) -> Result<usize, String> {
     config::test_override_command(&command).await
 }
 
-/// 設定ファイルを既定のアプリで開く (Settings 画面の「Open config file」)。
+/// Open the local configuration with the default application.
 #[tauri::command]
 fn open_config_file() -> Result<(), String> {
     let path = config::ensure_config_file()?;
@@ -1234,7 +1293,7 @@ fn open_config_file() -> Result<(), String> {
         .map_err(|e| format!("Failed to open {}: {e}", path.display()))
 }
 
-/// 設定ファイルを Finder で表示する (Settings 画面の「Show in Finder」)。
+/// Reveal the configuration in Finder.
 #[tauri::command]
 fn reveal_config_file() -> Result<(), String> {
     let path = config::ensure_config_file()?;
@@ -1242,7 +1301,7 @@ fn reveal_config_file() -> Result<(), String> {
         .map_err(|e| format!("Failed to reveal {}: {e}", path.display()))
 }
 
-// Frontend 初期化完了時に呼ばれ、pending のファイルパスがあれば返す
+// Mark the frontend ready and retrieve any pending external file.
 #[tauri::command]
 fn take_pending_external_file() -> Option<String> {
     is_frontend_ready().store(true, Ordering::Relaxed);
@@ -1263,6 +1322,8 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
+            app_info::get_app_info,
+            app_info::third_party_notices,
             greet,
             get_settings,
             save_settings,
@@ -1293,12 +1354,15 @@ pub fn run() {
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
-            install_app_menu(app.handle())?;
+            {
+                install_app_menu(app.handle())?;
+                quit::watch_command_q(app.handle());
+            }
 
             speech_recognition::init_speech_recognizer();
             speech_recognition::set_app_handle_for_speech(app.handle().clone());
 
-            // CLI 引数でファイルパスが渡された場合、pending state に格納
+            // Store a file supplied through the command line.
             let args: Vec<String> = std::env::args().collect();
             if let Some(file_path) = args.iter().skip(1).find(|arg| {
                 let p = std::path::Path::new(arg);
@@ -1317,8 +1381,8 @@ pub fn run() {
 
     #[allow(unused_variables)]
     app.run(|app_handle, event| {
-        // macOS: Finder の「このアプリケーションで開く」や Dock ドロップ
-        // RunEvent::Opened は macOS / iOS にしか無いので、他の OS でも check が通るよう cfg で囲う
+        // Handle Finder Open With and Dock drops on macOS.
+        // Opened events exist only on macOS and iOS.
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         if let tauri::RunEvent::Opened { urls } = &event {
             for url in urls {
@@ -1327,11 +1391,13 @@ pub fn run() {
                         if is_frontend_ready().load(Ordering::Relaxed) {
                             let _ = app_handle.emit("open-external-file", path_str);
                         } else {
-                            // Frontend 未初期化 — pending state に格納して後で取得させる
-                            // シングルドキュメントエディタのため、複数 URL の場合は最後の1件のみ保持
+                            // Queue files until the frontend is ready.
+                            // Only retain the last URL for this single-document editor.
                             match get_pending_file().lock() {
                                 Ok(mut guard) => *guard = Some(path_str.to_string()),
-                                Err(poisoned) => *poisoned.into_inner() = Some(path_str.to_string()),
+                                Err(poisoned) => {
+                                    *poisoned.into_inner() = Some(path_str.to_string())
+                                }
                             }
                         }
                     }

@@ -7,7 +7,24 @@ const host = process.env.TAURI_DEV_HOST;
 
 // https://vitejs.dev/config/
 export default defineConfig(async () => ({
-  plugins: [sveltekit(), tailwindcss()],
+  plugins: [sveltekit(), tailwindcss(), {
+    name: 'bundled-license-inputs',
+    /**
+     * @param {import("vite").Rollup.OutputOptions} options
+     * @param {import("vite").Rollup.OutputBundle} bundle
+     */
+    generateBundle(options, bundle) {
+      // SSR modules are not shipped by adapter-static.
+      // @ts-expect-error process is available in the build environment
+      if (!process.env.TEXTPAD_LICENSE_AUDIT || !options.dir?.includes('/client')) return;
+      const ids = new Set();
+      for (const item of Object.values(bundle)) {
+        if (item.type === 'chunk') for (const id of Object.keys(item.modules)) ids.add(id);
+      }
+      this.emitFile({ type: 'asset', fileName: 'license-modules.json', source: JSON.stringify([...ids].sort()) });
+    },
+  }],
+  build: { modulePreload: { polyfill: false } },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
@@ -30,7 +47,7 @@ export default defineConfig(async () => ({
       ignored: ["**/src-tauri/**"],
     },
   },
-  // ace-builds の設定
+  // Ace expects a global object.
   define: {
     global: 'globalThis',
   },

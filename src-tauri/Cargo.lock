@@ -5038,16 +5038,20 @@ dependencies = [
 
 [[package]]
 name = "textpad"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "base64 0.22.1",
  "block",
+ "block2",
  "cocoa",
  "core-foundation 0.9.4",
  "dirs 5.0.1",
  "futures-util",
  "hound",
+ "libc",
  "objc",
+ "objc2-app-kit",
+ "objc2-foundation",
  "objc_id",
  "regex",
  "reqwest 0.11.27",
