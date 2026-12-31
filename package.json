@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "test": "node --experimental-strip-types --test tests/settings-form.test.mts tests/personal-info.test.mts tests/spellcheck.test.mts tests/built.test.mts && python3 -m unittest discover -s tests -p test_local_deploy.py && bash scripts/test-notices.sh",
+    "test": "node --experimental-strip-types --test tests/settings-form.test.mts tests/personal-info.test.mts tests/spellcheck.test.mts tests/built.test.mts tests/date-time.test.mts && python3 -m unittest discover -s tests -p test_local_deploy.py && bash scripts/test-notices.sh",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "format-test:sql": "tsx src/lib/code-formatter/tests/sql.ts",
     "tauri": "tauri",

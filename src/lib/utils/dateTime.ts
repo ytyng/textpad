@@ -74,12 +74,7 @@ function humanReadableTimePast(diff: number, languageCode?: string) {
   if (day < 60) {
     return enJa(`${day} days ago`, `${day}日前`, languageCode)
   }
-  const month = Math.floor(day / 30)
-  if (month < 24) {
-    return enJa(`${month} months ago`, `${month}ヶ月前`, languageCode)
-  }
-  const year = Math.floor(day / 365)
-  return enJa(`${year} years ago`, `${year}年前`, languageCode)
+  return humanReadableMonthsOrYears(day, 'past', languageCode)
 }
 
 function humanReadableTimeFuture(diff: number, languageCode?: string) {
@@ -102,10 +97,16 @@ function humanReadableTimeFuture(diff: number, languageCode?: string) {
   if (day < 60) {
     return enJa(`${day} days later`, `${day}日後`, languageCode)
   }
-  const month = Math.floor(day / 30)
-  if (month < 24) {
-    return enJa(`${month} months later`, `${month}ヶ月後`, languageCode)
-  }
-  const year = Math.floor(day / 365)
-  return enJa(`${year} years later`, `${year}年後`, languageCode)
+  return humanReadableMonthsOrYears(day, 'future', languageCode)
+}
+
+function humanReadableMonthsOrYears(days: number, direction: 'past' | 'future', languageCode?: string) {
+  const years = Math.floor(days / 365)
+  // 24 approximate months end ten days before two full years.
+  const months = Math.min(Math.floor(days / 30), 23)
+  const en = years < 2 ? `${months} months` : `${years} years`
+  const ja = years < 2 ? `${months}ヶ月` : `${years}年`
+  return direction === 'past'
+    ? enJa(`${en} ago`, `${ja}前`, languageCode)
+    : enJa(`${en} later`, `${ja}後`, languageCode)
 }
